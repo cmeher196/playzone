@@ -10,24 +10,29 @@ import {
   type TeamLineup,
 } from "./live-scoring";
 import { addMatchToTournament, type Match } from "./tournaments";
-import { readStoredArray, readStoredItem, replaceStoredItemAtRevision, writeStoredArray } from "./mongo";
+import {
+  insertStoredItem,
+  readStoredArray,
+  readStoredItem,
+  readStoredItemsByField,
+  replaceStoredItemAtRevision,
+} from "./mongo";
 import { isScorer, type Scorer } from "./scorers";
 
 async function readAll(): Promise<LiveMatch[]> {
   return readStoredArray<LiveMatch>("liveMatches", "live-matches.json");
 }
 
-async function writeAll(items: LiveMatch[]): Promise<void> {
-  await writeStoredArray("liveMatches", "live-matches.json", items);
-}
-
 export async function listLiveMatchesForTournament(
   tournamentId: string,
 ): Promise<LiveMatch[]> {
-  const items = await readAll();
-  return items
-    .filter((m) => m.tournamentId === tournamentId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const items = await readStoredItemsByField<LiveMatch>(
+    "liveMatches",
+    "live-matches.json",
+    "tournamentId",
+    tournamentId,
+  );
+  return items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function listAllLiveMatches(): Promise<LiveMatch[]> {
@@ -39,20 +44,42 @@ export async function getLiveMatch(id: string): Promise<LiveMatch | undefined> {
   return readStoredItem<LiveMatch>("liveMatches", "live-matches.json", id);
 }
 
+/**
+ * Read-modify-write of a single match, guarded by its `revision` so a
+ * concurrent write (e.g. a ball being scored) is never overwritten. Unlike the
+ * old "load every match, change one, write them all back" pattern this only
+ * ever touches the one document. `mutate` edits the match in place; return a
+ * string to abort without writing (that string is passed back to the caller).
+ * Every successful write bumps `revision`, which viewers use to detect changes.
+ */
+async function updateLiveMatch<Abort extends string>(
+  id: string,
+  mutate: (match: LiveMatch) => Abort | void,
+): Promise<LiveMatch | "not-found" | Abort> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const match = await getLiveMatch(id);
+    if (!match) return "not-found";
+    const expectedRevision = match.revision ?? 0;
+    const abort = mutate(match);
+    if (abort) return abort;
+    match.revision = expectedRevision + 1;
+    if (await replaceStoredItemAtRevision("liveMatches", "live-matches.json", match, expectedRevision)) {
+      return match;
+    }
+  }
+  throw new Error(`Match ${id} was modified concurrently; please retry.`);
+}
+
 export async function rescheduleLiveMatch(
   id: string,
   date: string,
   venue?: string,
 ): Promise<LiveMatch | "not-found" | "locked"> {
-  const items = await readAll();
-  const index = items.findIndex((match) => match.id === id);
-  if (index === -1) return "not-found";
-  const match = items[index];
-  if (match.status !== "scheduled") return "locked";
-  match.date = date;
-  match.venue = venue || undefined;
-  await writeAll(items);
-  return match;
+  return updateLiveMatch<"locked">(id, (match) => {
+    if (match.status !== "scheduled") return "locked";
+    match.date = date;
+    match.venue = venue || undefined;
+  });
 }
 
 function battingOrder(
@@ -81,7 +108,6 @@ export async function createLiveMatch(input: {
   tossWinnerTeamId?: string;
   tossDecision?: Decision;
 }): Promise<LiveMatch> {
-  const items = await readAll();
   const toss =
     input.tossWinnerTeamId && input.tossDecision
       ? { winnerTeamId: input.tossWinnerTeamId, decision: input.tossDecision }
@@ -93,25 +119,28 @@ export async function createLiveMatch(input: {
     ? battingOrder(input.teamA, input.teamB, toss.winnerTeamId, toss.decision)
     : { battingFirst: input.teamA, bowlingFirst: input.teamB };
 
-  const match: LiveMatch = {
-    id: nextMatchId(items),
-    revision: 0,
-    tournamentId: input.tournamentId,
-    ownerId: input.ownerId,
-    teamA: input.teamA,
-    teamB: input.teamB,
-    overs: input.overs,
-    venue: input.venue,
-    date: input.date,
-    toss,
-    status: "scheduled",
-    innings: [{ battingTeam: battingFirst, bowlingTeam: bowlingFirst, events: [] }],
-    currentInnings: 0,
-    createdAt: new Date().toISOString(),
-  };
-  items.push(match);
-  await writeAll(items);
-  return match;
+  // The id is "LM-<next number>". Insert only this one record; if another
+  // request grabbed the same id first (unique index), pick the next one.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const match: LiveMatch = {
+      id: nextMatchId(await readAll()),
+      revision: 0,
+      tournamentId: input.tournamentId,
+      ownerId: input.ownerId,
+      teamA: input.teamA,
+      teamB: input.teamB,
+      overs: input.overs,
+      venue: input.venue,
+      date: input.date,
+      toss,
+      status: "scheduled",
+      innings: [{ battingTeam: battingFirst, bowlingTeam: bowlingFirst, events: [] }],
+      currentInnings: 0,
+      createdAt: new Date().toISOString(),
+    };
+    if (await insertStoredItem("liveMatches", "live-matches.json", match)) return match;
+  }
+  throw new Error("Could not allocate a match id; please retry.");
 }
 
 export type SetTossResult = LiveMatch | "not-found" | "already-set" | "already-started";
@@ -124,24 +153,20 @@ export async function setMatchToss(
   tossWinnerTeamId: string,
   tossDecision: Decision,
 ): Promise<SetTossResult> {
-  const items = await readAll();
-  const index = items.findIndex((m) => m.id === id);
-  if (index === -1) return "not-found";
-  const match = items[index];
-  if (match.toss) return "already-set";
-  if (match.status !== "scheduled" || match.innings[0].events.length > 0) {
-    return "already-started";
-  }
-  const { battingFirst, bowlingFirst } = battingOrder(
-    match.teamA,
-    match.teamB,
-    tossWinnerTeamId,
-    tossDecision,
-  );
-  match.toss = { winnerTeamId: tossWinnerTeamId, decision: tossDecision };
-  match.innings[0] = { battingTeam: battingFirst, bowlingTeam: bowlingFirst, events: [] };
-  await writeAll(items);
-  return match;
+  return updateLiveMatch<"already-set" | "already-started">(id, (match) => {
+    if (match.toss) return "already-set";
+    if (match.status !== "scheduled" || match.innings[0].events.length > 0) {
+      return "already-started";
+    }
+    const { battingFirst, bowlingFirst } = battingOrder(
+      match.teamA,
+      match.teamB,
+      tossWinnerTeamId,
+      tossDecision,
+    );
+    match.toss = { winnerTeamId: tossWinnerTeamId, decision: tossDecision };
+    match.innings[0] = { battingTeam: battingFirst, bowlingTeam: bowlingFirst, events: [] };
+  });
 }
 
 export type SetLineupResult =
@@ -162,32 +187,28 @@ export async function setMatchLineup(
   teamId: string,
   lineup: TeamLineup,
 ): Promise<SetLineupResult> {
-  const items = await readAll();
-  const index = items.findIndex((m) => m.id === id);
-  if (index === -1) return "not-found";
-  const match = items[index];
-  if (match.status !== "scheduled" || match.innings[0].events.length > 0) {
-    return "already-started";
-  }
-  const teamKey: "teamA" | "teamB" | null =
-    match.teamA.teamId === teamId ? "teamA" : match.teamB.teamId === teamId ? "teamB" : null;
-  if (!teamKey) return "invalid-team";
-  if (match.lineups?.[teamKey]) return "already-set";
+  return updateLiveMatch<"already-started" | "invalid-team" | "already-set">(id, (match) => {
+    if (match.status !== "scheduled" || match.innings[0].events.length > 0) {
+      return "already-started";
+    }
+    const teamKey: "teamA" | "teamB" | null =
+      match.teamA.teamId === teamId ? "teamA" : match.teamB.teamId === teamId ? "teamB" : null;
+    if (!teamKey) return "invalid-team";
+    if (match.lineups?.[teamKey]) return "already-set";
 
-  const xiSet = new Set(lineup.playingXI);
-  const team = match[teamKey];
-  team.players = team.players.filter((player) => xiSet.has(player.playerId));
+    const xiSet = new Set(lineup.playingXI);
+    const team = match[teamKey];
+    team.players = team.players.filter((player) => xiSet.has(player.playerId));
 
-  // Innings team refs are separate copies once persisted (not the same
-  // object as match.teamA/teamB), so re-point them at the narrowed roster.
-  for (const inn of match.innings) {
-    if (inn.battingTeam.teamId === teamId) inn.battingTeam = team;
-    if (inn.bowlingTeam.teamId === teamId) inn.bowlingTeam = team;
-  }
+    // Innings team refs are separate copies once persisted (not the same
+    // object as match.teamA/teamB), so re-point them at the narrowed roster.
+    for (const inn of match.innings) {
+      if (inn.battingTeam.teamId === teamId) inn.battingTeam = team;
+      if (inn.bowlingTeam.teamId === teamId) inn.bowlingTeam = team;
+    }
 
-  match.lineups = { ...match.lineups, [teamKey]: lineup };
-  await writeAll(items);
-  return match;
+    match.lineups = { ...match.lineups, [teamKey]: lineup };
+  });
 }
 
 export function canManageLiveMatch(
@@ -229,34 +250,33 @@ export async function addLiveMatchScorer(
   id: string,
   scorer: { userId: string; name: string; mobile: string },
 ): Promise<ScorerMutationResult> {
-  const items = await readAll();
-  const index = items.findIndex((m) => m.id === id);
-  if (index === -1) return "not-found";
-  const match = items[index];
-  if (isScorer(match.scorers, scorer.userId)) return "already-scorer";
-  match.scorers = [...(match.scorers ?? []), { ...scorer, addedAt: new Date().toISOString() }];
-  await writeAll(items);
-  return match;
+  return updateLiveMatch<"already-scorer">(id, (match) => {
+    if (isScorer(match.scorers, scorer.userId)) return "already-scorer";
+    match.scorers = [...(match.scorers ?? []), { ...scorer, addedAt: new Date().toISOString() }];
+  });
 }
 
 export async function removeLiveMatchScorer(
   id: string,
   userId: string,
 ): Promise<LiveMatch | "not-found"> {
-  const items = await readAll();
-  const index = items.findIndex((m) => m.id === id);
-  if (index === -1) return "not-found";
-  items[index].scorers = (items[index].scorers ?? []).filter((s) => s.userId !== userId);
-  await writeAll(items);
-  return items[index];
+  return updateLiveMatch<never>(id, (match) => {
+    match.scorers = (match.scorers ?? []).filter((s) => s.userId !== userId);
+  });
 }
 
+/**
+ * `preloaded` is the match the caller already fetched for its permission
+ * check. It is used for the first attempt so a ball costs one fewer database
+ * read; if the revision check fails we re-read and retry as before.
+ */
 export async function applyEvent(
   id: string,
   event: ScoreEvent,
+  preloaded?: LiveMatch,
 ): Promise<LiveMatch | undefined | "conflict"> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const match = await getLiveMatch(id);
+    const match = (attempt === 0 ? preloaded : undefined) ?? (await getLiveMatch(id));
     if (!match) return undefined;
     if (match.status === "completed") return match;
     const expectedRevision = match.revision ?? 0;
@@ -286,9 +306,12 @@ export async function applyEvent(
   return "conflict";
 }
 
-export async function undoLast(id: string): Promise<LiveMatch | undefined | "conflict"> {
+export async function undoLast(
+  id: string,
+  preloaded?: LiveMatch,
+): Promise<LiveMatch | undefined | "conflict"> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const match = await getLiveMatch(id);
+    const match = (attempt === 0 ? preloaded : undefined) ?? (await getLiveMatch(id));
     if (!match) return undefined;
     const expectedRevision = match.revision ?? 0;
     const current = match.innings[match.currentInnings];
@@ -320,22 +343,20 @@ export type CompleteResult =
   | "not-found";
 
 export async function completeLiveMatch(id: string): Promise<CompleteResult> {
-  const items = await readAll();
-  const index = items.findIndex((m) => m.id === id);
-  if (index === -1) return "not-found";
-  const match = items[index];
+  let scorecard = undefined as Match | undefined;
+  const result = await updateLiveMatch<"not-ready">(id, (match) => {
+    const computed = computeMatch(match);
+    if (!computed.canComplete) return "not-ready";
 
-  const computed = computeMatch(match);
-  if (!computed.canComplete) return "not-ready";
-
-  match.result = computed.result;
-  match.status = "completed";
-  match.playerOfTheMatch = pickPlayerOfTheMatch(computed);
-
-  const scorecard = buildMatchScorecard(match, computed);
-  await writeAll(items);
-  if (match.tournamentId) await addMatchToTournament(match.tournamentId, scorecard);
-  return { match, scorecard };
+    match.result = computed.result;
+    match.status = "completed";
+    match.playerOfTheMatch = pickPlayerOfTheMatch(computed);
+    scorecard = buildMatchScorecard(match, computed);
+  });
+  if (result === "not-found" || result === "not-ready") return result;
+  if (!scorecard) throw new Error("Scorecard was not built.");
+  if (result.tournamentId) await addMatchToTournament(result.tournamentId, scorecard);
+  return { match: result, scorecard };
 }
 
 /** Completed matches that aren't attached to any tournament (created from

@@ -1,4 +1,4 @@
-import { readStoredArray, writeStoredArray } from "./mongo";
+import { readStoredArray, readStoredItem, writeStoredArray } from "./mongo";
 
 export type AuctionStatus = "setup" | "live" | "completed";
 export type AuctionPlayerStatus = "pending" | "current" | "sold" | "unsold";
@@ -88,7 +88,7 @@ export async function listAuctions(): Promise<Auction[]> {
 }
 
 export async function getAuction(id: string): Promise<Auction | undefined> {
-  return (await readAll()).find((auction) => auction.id === id);
+  return readStoredItem<Auction>("auctions", "auctions.json", id);
 }
 
 export async function createAuction(input: {

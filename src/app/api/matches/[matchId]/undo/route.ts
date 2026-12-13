@@ -11,13 +11,11 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ matchId: string }> },
 ) {
-  const user = await getSessionUser();
+  const { matchId } = await params;
+  const [user, match] = await Promise.all([getSessionUser(), getLiveMatch(matchId)]);
   if (!user) {
     return NextResponse.json({ error: "Please sign in." }, { status: 401 });
   }
-
-  const { matchId } = await params;
-  const match = await getLiveMatch(matchId);
   if (!match) {
     return NextResponse.json({ error: "Match not found." }, { status: 404 });
   }
@@ -30,7 +28,7 @@ export async function POST(
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
 
-  const updated = await undoLast(matchId);
+  const updated = await undoLast(matchId, match);
   if (updated === "conflict") {
     return NextResponse.json({ error: "Score changed concurrently. Please retry." }, { status: 409 });
   }

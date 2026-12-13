@@ -10,6 +10,40 @@ declare global {
   var __cricarenaMongoConnect: Promise<MongoClient> | undefined;
 }
 
+// Indexes that keep the hot lookups (by id, by mobile, by tournament) fast.
+// `id` is unique, but only for documents that actually have a string `id`, so
+// collections that hold id-less documents are not affected.
+const ID_INDEX = {
+  key: { id: 1 } as const,
+  options: { unique: true, partialFilterExpression: { id: { $type: "string" } } },
+};
+const EXTRA_INDEXES: Record<string, Array<{ key: Record<string, 1> }>> = {
+  registrations: [{ key: { mobile: 1 } }],
+  liveMatches: [{ key: { tournamentId: 1 } }],
+};
+const indexedCollections = new Set<string>();
+
+function ensureIndexes(collection: Collection<Document>, name: string): void {
+  if (indexedCollections.has(name)) return;
+  indexedCollections.add(name);
+  // Fire and forget: a failure (e.g. legacy duplicate ids) must never break a
+  // request, it only means lookups on that collection stay un-indexed.
+  void (async () => {
+    try {
+      await collection.createIndex(ID_INDEX.key, ID_INDEX.options);
+    } catch (error) {
+      console.warn(`[mongo] could not create unique id index on ${name}:`, (error as Error).message);
+    }
+    for (const extra of EXTRA_INDEXES[name] ?? []) {
+      try {
+        await collection.createIndex(extra.key);
+      } catch (error) {
+        console.warn(`[mongo] could not create index on ${name}:`, (error as Error).message);
+      }
+    }
+  })();
+}
+
 async function getCollection(name: string): Promise<Collection<Document>> {
   if (!mongoUri) throw new Error("MONGODB_URI is not configured");
   const client = globalThis.__cricarenaMongoClient ?? new MongoClient(mongoUri);
@@ -19,7 +53,9 @@ async function getCollection(name: string): Promise<Collection<Document>> {
     throw error;
   });
   await globalThis.__cricarenaMongoConnect;
-  return client.db(databaseName).collection(name);
+  const collection = client.db(databaseName).collection(name);
+  ensureIndexes(collection, name);
+  return collection;
 }
 
 export async function readStoredArray<T>(
@@ -52,6 +88,66 @@ export async function readStoredItem<T>(
 
   const items = await readStoredArray<T & { id?: string }>(collectionName, fileName);
   return items.find((item) => item.id === id);
+}
+
+/** Fetches a single record by an equality match on one field (indexed in Mongo
+ * for `id` and `mobile`) instead of loading the whole collection. */
+export async function readStoredItemByField<T>(
+  collectionName: string,
+  fileName: string,
+  field: string,
+  value: string,
+): Promise<T | undefined> {
+  if (mongoUri) {
+    const collection = await getCollection(collectionName);
+    const item = await collection.findOne({ [field]: value }, { projection: { _id: 0 } });
+    return (item ?? undefined) as T | undefined;
+  }
+
+  const items = await readStoredArray<T & Record<string, unknown>>(collectionName, fileName);
+  return items.find((item) => item[field] === value);
+}
+
+/** Fetches every record whose `field` equals `value`. */
+export async function readStoredItemsByField<T>(
+  collectionName: string,
+  fileName: string,
+  field: string,
+  value: string,
+): Promise<T[]> {
+  if (mongoUri) {
+    const collection = await getCollection(collectionName);
+    return (await collection.find({ [field]: value }, { projection: { _id: 0 } }).toArray()) as T[];
+  }
+
+  const items = await readStoredArray<T & Record<string, unknown>>(collectionName, fileName);
+  return items.filter((item) => item[field] === value);
+}
+
+/** Inserts one record without touching any other record. Returns false when a
+ * record with the same `id` already exists (the caller can pick a new id). */
+export async function insertStoredItem<T extends { id: string }>(
+  collectionName: string,
+  fileName: string,
+  item: T,
+): Promise<boolean> {
+  if (mongoUri) {
+    const collection = await getCollection(collectionName);
+    try {
+      // insertOne adds `_id` to the object it is given, so hand it a copy.
+      await collection.insertOne({ ...item } as unknown as Document);
+      return true;
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) return false;
+      throw error;
+    }
+  }
+
+  const items = await readStoredArray<T>(collectionName, fileName);
+  if (items.some((stored) => stored.id === item.id)) return false;
+  items.push(item);
+  await writeStoredArray(collectionName, fileName, items);
+  return true;
 }
 
 export async function replaceStoredItemAtRevision<T extends { id: string; revision?: number }>(
