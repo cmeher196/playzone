@@ -97,14 +97,18 @@ export function LiveScoreboard({
     if (data.match.status === "completed") return;
     let polling = false;
     const interval = setInterval(async () => {
-      if (polling) return;
+      // No point fetching for a tab nobody is looking at.
+      if (polling || document.hidden) return;
       polling = true;
       try {
-        const res = await fetch(`/api/matches/${matchId}`, {
-          cache: "no-store",
-        });
+        // Send the revision we already have; the server answers with a tiny
+        // `unchanged` response when nothing was scored since.
+        const revision = dataRef.current.match.revision ?? 0;
+        const res = await fetch(`/api/matches/${matchId}?since=${revision}`);
         if (!res.ok) return;
-        const next = (await res.json()) as ScoreboardData;
+        const body = (await res.json()) as ScoreboardData | { unchanged: true };
+        if ("unchanged" in body) return;
+        const next = body;
         const detected = detectCelebration(dataRef.current, next);
         if (detected) {
           celebrationCounter.current += 1;
@@ -116,7 +120,7 @@ export function LiveScoreboard({
       } finally {
         polling = false;
       }
-    }, 2000);
+    }, 3000);
     return () => clearInterval(interval);
   }, [matchId, data.match.status]);
 

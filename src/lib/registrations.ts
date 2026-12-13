@@ -1,6 +1,6 @@
 import type { RegistrationInput } from "./validation";
 import { appConfig } from "./config";
-import { readStoredArray, writeStoredArray } from "./mongo";
+import { readStoredArray, readStoredItem, readStoredItemByField, writeStoredArray } from "./mongo";
 
 export interface RegistrationRecord extends RegistrationInput {
   id: string;
@@ -31,22 +31,22 @@ async function writeAll(records: RegistrationRecord[]): Promise<void> {
 }
 
 export async function isMobileRegistered(mobile: string): Promise<boolean> {
-  const records = await readAll();
-  return records.some((record) => record.mobile === mobile);
+  return (await findByMobile(mobile)) !== undefined;
 }
 
+// Single-record lookups use an indexed query. `findById` runs on every
+// authenticated request (via getSessionUser), so it must never scan the
+// whole registrations collection.
 export async function findById(
   id: string,
 ): Promise<RegistrationRecord | undefined> {
-  const records = await readAll();
-  return records.find((record) => record.id === id);
+  return readStoredItem<RegistrationRecord>("registrations", "registrations.json", id);
 }
 
 export async function findByMobile(
   mobile: string,
 ): Promise<RegistrationRecord | undefined> {
-  const records = await readAll();
-  return records.find((record) => record.mobile === mobile);
+  return readStoredItemByField<RegistrationRecord>("registrations", "registrations.json", "mobile", mobile);
 }
 
 export async function updateRecord(

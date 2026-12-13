@@ -1,4 +1,4 @@
-import { readStoredArray, writeStoredArray } from "./mongo";
+import { readStoredArray, readStoredItem, writeStoredArray } from "./mongo";
 import { isScorer, type Scorer } from "./scorers";
 
 // JSON-file storage, mirroring the registrations store. Swap for a real DB later.
@@ -92,8 +92,7 @@ export async function listTournaments(): Promise<Tournament[]> {
 export async function getTournament(
   id: string,
 ): Promise<Tournament | undefined> {
-  const items = await readAll();
-  return items.find((t) => t.id === id);
+  return readStoredItem<Tournament>("tournaments", "tournaments.json", id);
 }
 
 export async function listTournamentsForPlayer(
