@@ -9,8 +9,12 @@ import { canManageLiveMatch } from "@/lib/live-matches";
 
 export const runtime = "nodejs";
 
+// Public, identical for every viewer: let the CDN absorb a burst of viewers
+// polling the same match instead of every poll reaching the database.
+const SCORE_CACHE_CONTROL = "public, s-maxage=2, stale-while-revalidate=4";
+
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ matchId: string }> },
 ) {
   const { matchId } = await params;
@@ -18,7 +22,15 @@ export async function GET(
   if (!match) {
     return NextResponse.json({ error: "Match not found." }, { status: 404 });
   }
-  return NextResponse.json({ match, live: computeMatch(match) });
+  // `?since=<revision>`: a viewer that is already up to date gets a tiny
+  // response instead of the whole scorecard. Every write bumps `revision`.
+  const since = new URL(request.url).searchParams.get("since");
+  const revision = match.revision ?? 0;
+  const headers = { "Cache-Control": SCORE_CACHE_CONTROL };
+  if (since !== null && since !== "" && Number(since) === revision) {
+    return NextResponse.json({ unchanged: true, revision }, { headers });
+  }
+  return NextResponse.json({ match, live: computeMatch(match) }, { headers });
 }
 
 export async function PATCH(
