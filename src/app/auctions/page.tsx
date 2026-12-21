@@ -79,10 +79,10 @@ export default async function AuctionsPage() {
                 <div className="mt-4 flex gap-2">
                   {canControl && (
                     <Link
-                      href={`/auctions/${auction.id}`}
+                      href={`/auctions/${auction.id}/edit`}
                       className="rounded-xl border border-white/15 px-3 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10"
                     >
-                      Manage
+                      Edit
                     </Link>
                   )}
                   <Link

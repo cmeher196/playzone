@@ -1,41 +1,48 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { createAuction, listAuctions } from "@/lib/auctions";
+import { createAuction, isAuctionOwner, listAuctions, toAuctionView } from "@/lib/auctions";
+import { normalizeRules } from "@/lib/auction-rules";
 import { getTournament, canManageTournament } from "@/lib/tournaments";
 import { isAdmin } from "@/lib/admin";
+import { badRequest, readJson } from "@/lib/auction-api";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  return NextResponse.json({ auctions: await listAuctions() });
+  const user = await getSessionUser();
+  const auctions = await listAuctions();
+  return NextResponse.json({
+    auctions: auctions.map((auction) => {
+      const isOrganiser = !!user && isAuctionOwner(auction, { id: user.id, isAdmin: isAdmin(user) });
+      return toAuctionView(auction, user ? { id: user.id, mobile: user.mobile, isOrganiser } : undefined);
+    }),
+  });
 }
+
+const optionalText = (value: unknown, max: number) =>
+  typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user || user.role === "guest") return NextResponse.json({ error: "Sign in to create an auction." }, { status: 403 });
-  let body: {
+  const body = await readJson<{
     name?: unknown;
-    purse?: unknown;
-    defaultBasePrice?: unknown;
+    rules?: Record<string, unknown>;
     date?: unknown;
     time?: unknown;
+    matchDate?: unknown;
     tournamentId?: unknown;
     venue?: unknown;
     description?: unknown;
-  };
-  try { body = (await request.json()) as typeof body; } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }); }
-  if (
-    typeof body.name !== "string" || body.name.trim().length < 3 ||
-    typeof body.purse !== "number" || body.purse < 1 ||
-    typeof body.defaultBasePrice !== "number" || body.defaultBasePrice < 1
-  ) {
-    return NextResponse.json({ error: "Enter an auction name, purse per team, and default base price." }, { status: 422 });
+  }>(request);
+  if (!body) return badRequest();
+  if (typeof body.name !== "string" || body.name.trim().length < 3) {
+    return NextResponse.json({ error: "Enter an auction name (at least 3 characters)." }, { status: 422 });
   }
-  const date = typeof body.date === "string" && body.date ? body.date : undefined;
-  const time = typeof body.time === "string" && body.time ? body.time : undefined;
-  const tournamentId = typeof body.tournamentId === "string" && body.tournamentId ? body.tournamentId : undefined;
-  const venue = typeof body.venue === "string" && body.venue.trim() ? body.venue.trim().slice(0, 120) : undefined;
-  const description = typeof body.description === "string" && body.description.trim() ? body.description.trim().slice(0, 500) : undefined;
+  const rules = normalizeRules(body.rules);
+  if (typeof rules === "string") return NextResponse.json({ error: rules }, { status: 422 });
+
+  const tournamentId = optionalText(body.tournamentId, 60);
   if (tournamentId) {
     const tournament = await getTournament(tournamentId);
     if (!tournament || !canManageTournament(tournament, { id: user.id, isAdmin: isAdmin(user) })) {
@@ -44,17 +51,19 @@ export async function POST(request: Request) {
   }
   try {
     const auction = await createAuction({
-      name: body.name.trim(),
-      purse: body.purse,
-      defaultBasePrice: body.defaultBasePrice,
-      date,
-      time,
+      name: body.name.trim().slice(0, 80),
+      rules,
+      date: optionalText(body.date, 10),
+      time: optionalText(body.time, 5),
+      matchDate: optionalText(body.matchDate, 10),
       tournamentId,
-      venue,
-      description,
+      venue: optionalText(body.venue, 120),
+      description: optionalText(body.description, 500),
       ownerId: user.id,
       ownerName: user.name,
     });
-    return NextResponse.json({ auction }, { status: 201 });
-  } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not create auction." }, { status: 422 }); }
+    return NextResponse.json({ auction: toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: true }) }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not create auction." }, { status: 422 });
+  }
 }
