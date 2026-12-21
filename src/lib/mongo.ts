@@ -46,7 +46,7 @@ function ensureIndexes(collection: Collection<Document>, name: string): void {
 
 async function getCollection(name: string): Promise<Collection<Document>> {
   if (!mongoUri) throw new Error("MONGODB_URI is not configured");
-  const client = globalThis.__cricarenaMongoClient ?? new MongoClient(mongoUri);
+  const client = globalThis.__cricarenaMongoClient ?? new MongoClient(mongoUri, { ignoreUndefined: true });
   globalThis.__cricarenaMongoClient = client;
   globalThis.__cricarenaMongoConnect ??= client.connect().catch((error) => {
     globalThis.__cricarenaMongoConnect = undefined;
@@ -147,6 +147,25 @@ export async function insertStoredItem<T extends { id: string }>(
   if (items.some((stored) => stored.id === item.id)) return false;
   items.push(item);
   await writeStoredArray(collectionName, fileName, items);
+  return true;
+}
+
+/** Removes one record by id. Returns false when it did not exist. */
+export async function deleteStoredItem(
+  collectionName: string,
+  fileName: string,
+  id: string,
+): Promise<boolean> {
+  if (mongoUri) {
+    const collection = await getCollection(collectionName);
+    const result = await collection.deleteOne({ id });
+    return result.deletedCount === 1;
+  }
+
+  const items = await readStoredArray<{ id?: string }>(collectionName, fileName);
+  const remaining = items.filter((item) => item.id !== id);
+  if (remaining.length === items.length) return false;
+  await writeStoredArray(collectionName, fileName, remaining);
   return true;
 }
 
