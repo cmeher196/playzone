@@ -49,6 +49,8 @@ export function DashboardShell({
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [unreadChats, setUnreadChats] = useState(0);
+  // On phones the sidebar is a slide-in drawer opened from the top bar.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Keep the Chats badge in sync: poll periodically, on focus, and whenever the
   // inbox reports that a conversation was read.
@@ -90,8 +92,47 @@ export function DashboardShell({
 
   return (
     <main className="min-h-dvh bg-[var(--page-bg)] text-white">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 md:flex-row md:py-10">
-        <aside className="md:w-56 md:shrink-0">
+      {/* Phone top bar: menu button + app name. The full menu opens as a drawer. */}
+      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-[var(--page-bg)]/90 px-4 py-2.5 backdrop-blur md:hidden">
+        <button
+          type="button"
+          aria-label="Open menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-lg"
+        >
+          ☰
+        </button>
+        <span className="text-lg" aria-hidden>{badminton ? "🏸" : "🏏"}</span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold">{appConfig.appName}</div>
+          <div className="truncate text-xs text-white/50">{badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}</div>
+        </div>
+        {unreadChats > 0 && !guest && (
+          <span className="rounded-full bg-rose-500 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${unreadChats} unread messages`}>
+            {unreadChats > 99 ? "99+" : unreadChats}
+          </span>
+        )}
+      </header>
+
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 bg-black/60 md:hidden" role="presentation" onClick={() => setMenuOpen(false)} />
+      )}
+
+      <div className="flex min-h-dvh flex-col md:flex-row">
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r border-white/10 bg-[var(--surface-solid)] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 transition-transform duration-200 md:sticky md:top-0 md:z-auto md:h-dvh md:w-60 md:max-w-none md:shrink-0 md:translate-x-0 md:bg-transparent md:px-4 md:py-6 ${
+            menuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={() => setMenuOpen(false)}
+            className="mb-3 ml-auto flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 text-white/70 md:hidden"
+          >
+            ✕
+          </button>
           <div className="mb-5 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <span className="text-lg" aria-hidden>
               {badminton ? "🏸" : "🏏"}
@@ -119,7 +160,7 @@ export function DashboardShell({
             </select>
           </label>
 
-          <nav className="flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
+          <nav onClick={() => setMenuOpen(false)} className="flex flex-col gap-1">
             {nav.map((item) => {
               const href =
                 item.href === "/chats"
@@ -174,12 +215,15 @@ export function DashboardShell({
             </button>
           </nav>
 
-          <div className="mt-3 md:mt-4">
+          <div className="mt-4">
             <ThemeSwitcher />
           </div>
         </aside>
 
-        <section className="min-w-0 flex-1">{children}</section>
+        {/* Content uses the whole width next to the sidebar; only very wide screens get a cap. */}
+        <section className="min-w-0 flex-1 px-4 py-5 sm:px-6 md:py-8 lg:px-10">
+          <div className="mx-auto w-full max-w-screen-2xl">{children}</div>
+        </section>
       </div>
 
       {showLogoutDialog && (
