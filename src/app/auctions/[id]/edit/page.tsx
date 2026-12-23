@@ -18,7 +18,7 @@ export default async function EditAuctionPage({ params }: { params: Promise<{ id
 
   const tournaments = (await listTournaments()).filter((tournament) => admin || tournament.organizerId === user.id);
   return (
-    <DashboardShell userName={user.name} isAdmin={admin}>
+    <DashboardShell userName={user.name} isAdmin={admin} auction={{ id, name: auction.name, canManage: true }}>
       <BackButton fallbackHref={`/auctions/${id}`}>← Back to auction</BackButton>
       <h1 className="mt-2 text-2xl font-bold tracking-tight">Edit auction</h1>
       <p className="mt-1 mb-6 text-sm text-white/50">
