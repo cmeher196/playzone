@@ -24,14 +24,21 @@ const PLAYER_TYPE_ICONS: Record<(typeof PLAYER_TYPES)[number], string> = {
 type SubmitState =
   | { status: "idle" }
   | { status: "error"; message: string }
-  | { status: "success"; id: string; name: string };
+  | { status: "success"; id: string; name: string; auctionNote?: string };
 
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white outline-none transition placeholder:text-white/30 focus:border-emerald-400/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-emerald-400/20";
 const labelClass = "mb-1.5 block text-sm font-medium text-emerald-100/80";
 const errorClass = "mt-1.5 text-sm text-rose-400";
 
-export function RegistrationForm({ redirectTo = "/profile" }: { redirectTo?: string }) {
+export function RegistrationForm({
+  redirectTo = "/profile",
+  auction,
+}: {
+  redirectTo?: string;
+  /** When set, the new account is also entered into this auction's player pool. */
+  auction?: { id: string; name: string };
+}) {
   const [submit, setSubmit] = useState<SubmitState>({ status: "idle" });
   const {
     register,
@@ -61,7 +68,16 @@ export function RegistrationForm({ redirectTo = "/profile" }: { redirectTo?: str
         });
         return;
       }
-      setSubmit({ status: "success", id: data.id ?? "", name: values.name });
+      let auctionNote: string | undefined;
+      if (auction) {
+        // The account now exists and is signed in, so the same session can join the auction.
+        const join = await fetch(`/api/auctions/${auction.id}/players`, { method: "POST" });
+        const joined = (await join.json().catch(() => ({}))) as { error?: string };
+        auctionNote = join.ok
+          ? `You're in the ${auction.name} player pool.`
+          : `Your account is ready, but you couldn't be added to the auction: ${joined.error ?? "please try again from the auction page."}`;
+      }
+      setSubmit({ status: "success", id: data.id ?? "", name: values.name, auctionNote });
       reset();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -79,6 +95,7 @@ export function RegistrationForm({ redirectTo = "/profile" }: { redirectTo?: str
         id={submit.id}
         name={submit.name}
         redirectTo={redirectTo}
+        auctionNote={submit.auctionNote}
         onReset={() => setSubmit({ status: "idle" })}
       />
     );
@@ -330,11 +347,13 @@ function SuccessCard({
   id,
   name,
   redirectTo,
+  auctionNote,
   onReset,
 }: {
   id: string;
   name: string;
   redirectTo: string;
+  auctionNote?: string;
   onReset: () => void;
 }) {
   const firstName = name.trim().split(/\s+/)[0];
@@ -349,6 +368,7 @@ function SuccessCard({
         profile has been created successfully and you&apos;re ready to explore
         matches and tournaments.
       </p>
+      {auctionNote && <p className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-100">{auctionNote}</p>}
       <div className="mt-6 w-full rounded-2xl border border-white/10 bg-white/5 p-4">
         <div className="text-[11px] uppercase tracking-wide text-white/40">
           Registration ID
@@ -366,15 +386,15 @@ function SuccessCard({
           href={redirectTo}
           className="rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 px-5 py-2.5 text-center text-sm font-semibold text-emerald-950 transition hover:from-emerald-400 hover:to-emerald-300"
         >
-          {redirectTo.startsWith("/join/") ? "Continue to tournament" : "Go to my profile"}
+          {redirectTo.startsWith("/auctions/") ? "Go to the auction" : redirectTo.startsWith("/join/") ? "Continue to tournament" : "Go to my profile"}
         </Link>
-        <button
+        {!auctionNote && <button
           type="button"
           onClick={onReset}
           className="rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition hover:bg-white/10"
         >
           Register another player
-        </button>
+        </button>}
       </div>
     </div>
   );

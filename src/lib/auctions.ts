@@ -44,7 +44,10 @@ export interface AuctionPlayer {
 export interface AuctionSquadPlayer {
   playerId: string;
   name: string;
+  /** What the team paid (the winning bid), or the retention price for a retained player. */
   price: number;
+  /** The player's base price in this auction; not set for retained players. */
+  basePrice?: number;
   category: string;
   retained?: boolean;
 }
@@ -159,6 +162,8 @@ export interface Auction {
   rtm?: RtmState;
   /** Once frozen, team owners can no longer change their own retention. */
   retentionFrozen?: boolean;
+  /** The public registration link accepts players while this isn't false (and the auction is in setup). */
+  registrationOpen?: boolean;
   undoStack?: AuctionSnapshot[];
   revision?: number;
   createdAt: string;
@@ -243,6 +248,7 @@ export interface AuctionDetails {
   tournamentId?: string;
   venue?: string;
   description?: string;
+  registrationOpen?: boolean;
 }
 
 export async function createAuction(input: {
@@ -309,6 +315,7 @@ export async function updateAuctionDetails(
     if ("tournamentId" in details) auction.tournamentId = details.tournamentId;
     if ("venue" in details) auction.venue = details.venue;
     if ("description" in details) auction.description = details.description;
+    if (details.registrationOpen !== undefined) auction.registrationOpen = details.registrationOpen;
 
     if (rules) {
       if (auction.status !== "setup") return "live";
@@ -362,6 +369,7 @@ export type AuctionMutationResult =
   | "already-registered"
   | "invalid"
   | "retained"
+  | "registration-closed"
   | "retention-locked"
   | "too-many"
   | "duplicate-player";
@@ -371,8 +379,9 @@ export async function registerPlayerForAuction(
   auctionId: string,
   player: { id: string; name: string; mobile?: string; playerType?: string },
 ): Promise<AuctionMutationResult> {
-  return updateAuction<"not-setup" | "already-registered" | "retained">(auctionId, (auction) => {
+  return updateAuction<"not-setup" | "already-registered" | "retained" | "registration-closed">(auctionId, (auction) => {
     if (auction.status !== "setup") return "not-setup";
+    if (auction.registrationOpen === false) return "registration-closed";
     if (auction.players.some((item) => item.registrationId === player.id)) return "already-registered";
     // A player a team has already retained isn't part of the pool.
     const retained = auction.teams.some((team) =>
@@ -865,7 +874,13 @@ export async function placeBid(id: string, teamId: string, amount: number): Prom
 
 function sellTo(auction: Auction, player: AuctionPlayer, team: AuctionTeam, price: number, viaRtm: boolean): void {
   team.purse -= price;
-  team.players.push({ playerId: player.registrationId ?? player.id, name: player.name, price, category: player.category });
+  team.players.push({
+    playerId: player.registrationId ?? player.id,
+    name: player.name,
+    price,
+    basePrice: player.basePrice,
+    category: player.category,
+  });
   player.status = "sold";
   player.soldToTeamId = team.id;
   player.soldPrice = price;

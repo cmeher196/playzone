@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { PLAYER_TYPES } from "@/lib/validation";
 import type { AuctionView } from "@/lib/auctions";
 import { danger, field, ghost, isOwnerOf, money, primary, type AuctionTeamView, type CallFn, type Viewer } from "./shared";
@@ -33,7 +34,6 @@ export function SetupPanel({
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [editingSquad, setEditingSquad] = useState<string | null>(null);
-  const isRegisteredPlayer = Boolean(viewer.id && auction.players.some((player) => player.registrationId === viewer.id));
   const available = eligibleTeams.filter((team) => !auction.teams.some((item) => item.id === team.id));
 
   async function importSheet() {
@@ -60,14 +60,12 @@ export function SetupPanel({
       <h2 className="text-lg font-semibold text-emerald-100">Setup</h2>
 
       <div className="flex flex-wrap items-center gap-3">
-        {viewer.id ? (
-          isRegisteredPlayer ? (
-            <button disabled={busy} onClick={() => call("players", { registrationId: viewer.id }, "DELETE")} className={ghost}>✕ Withdraw as player</button>
-          ) : (
-            <button disabled={busy} onClick={() => call("players")} className={primary}>🙋 Register as player</button>
-          )
+        {auction.registrationOpen === false ? (
+          <p className="text-sm text-white/40">Player registration is closed.</p>
         ) : (
-          <p className="text-sm text-white/40">Create a player account to register for this auction.</p>
+          <Link href={`/auctions/${auction.id}/register`} className={primary}>
+            🙋 Register as player
+          </Link>
         )}
       </div>
 

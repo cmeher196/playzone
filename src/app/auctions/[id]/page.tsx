@@ -23,7 +23,7 @@ export default async function AuctionPage({ params }: { params: Promise<{ id: st
     : [];
 
   return (
-    <DashboardShell userName={user.name} isAdmin={isAdmin(user)}>
+    <DashboardShell userName={user.name} isAdmin={isAdmin(user)} auction={{ id: auction.id, name: auction.name, canManage: canControl }}>
       <AuctionRoom
         initial={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl })}
         canControl={canControl}

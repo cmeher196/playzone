@@ -48,6 +48,7 @@ const ERRORS: Record<string, [number, string]> = {
   "not-setup": [409, "That can only be done before the auction starts."],
   "already-registered": [409, "That is already in this auction."],
   retained: [409, "A team has already retained this player."],
+  "registration-closed": [409, "Registration for this auction is closed."],
   invalid: [422, "That request isn't valid."],
   "retention-locked": [409, "That team's retention is locked. Unlock it first."],
   "too-many": [422, "A squad can have at most 30 players."],

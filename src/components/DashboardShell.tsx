@@ -29,13 +29,33 @@ const BADMINTON_NAV = [
   { href: "/badminton/rankings", label: "Rankings", icon: "🏅" },
 ];
 
+/** Pages inside one auction show only the auction's own menu instead of the app menu. */
+export interface AuctionNavContext {
+  id: string;
+  name: string;
+  /** The organiser or an admin: also sees the Edit link. */
+  canManage?: boolean;
+}
+
+function auctionNavItems(auction: AuctionNavContext) {
+  return [
+    { href: "/matches", label: "Home", icon: "🏠" },
+    { href: `/auctions/${auction.id}`, label: "Auction", icon: "🔨", exact: true },
+    { href: `/auctions/${auction.id}/teams`, label: "Teams", icon: "🛡️" },
+    { href: `/auctions/${auction.id}/players`, label: "Players", icon: "👥" },
+    ...(auction.canManage ? [{ href: `/auctions/${auction.id}/edit`, label: "Edit auction", icon: "✎" }] : []),
+  ];
+}
+
 export function DashboardShell({
   userName,
   isAdmin = false,
+  auction,
   children,
 }: {
   userName: string;
   isAdmin?: boolean;
+  auction?: AuctionNavContext;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -45,7 +65,11 @@ export function DashboardShell({
     pathname.startsWith("/badminton/") ||
     (pathname === "/chats" && searchParams.get("sport") === "badminton");
   const guest = userName === "Guest";
-  const nav = badminton ? BADMINTON_NAV : CRICKET_NAV;
+  const nav: Array<{ href: string; label: string; icon: string; exact?: boolean }> = auction
+    ? auctionNavItems(auction)
+    : badminton
+      ? BADMINTON_NAV
+      : CRICKET_NAV;
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [unreadChats, setUnreadChats] = useState(0);
@@ -103,10 +127,12 @@ export function DashboardShell({
         >
           ☰
         </button>
-        <span className="text-lg" aria-hidden>{badminton ? "🏸" : "🏏"}</span>
+        <span className="text-lg" aria-hidden>{auction ? "🔨" : badminton ? "🏸" : "🏏"}</span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{appConfig.appName}</div>
-          <div className="truncate text-xs text-white/50">{badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}</div>
+          <div className="truncate text-sm font-semibold">{auction ? auction.name : appConfig.appName}</div>
+          <div className="truncate text-xs text-white/50">
+            {auction ? "Auction" : badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}
+          </div>
         </div>
         {unreadChats > 0 && !guest && (
           <span className="rounded-full bg-rose-500 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${unreadChats} unread messages`}>
@@ -135,14 +161,17 @@ export function DashboardShell({
           </button>
           <div className="mb-5 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <span className="text-lg" aria-hidden>
-              {badminton ? "🏸" : "🏏"}
+              {auction ? "🔨" : badminton ? "🏸" : "🏏"}
             </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold">{appConfig.appName}</div>
-              <div className="truncate text-xs text-white/50">{badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}</div>
+              <div className="truncate text-sm font-semibold">{auction ? auction.name : appConfig.appName}</div>
+              <div className="truncate text-xs text-white/50">
+                {auction ? "Auction" : badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}
+              </div>
             </div>
           </div>
 
+          {!auction && (
           <label className="mb-3 block">
             <span className="sr-only">Select sport</span>
             <select
@@ -159,6 +188,7 @@ export function DashboardShell({
               <option value="badminton">🏸 Badminton</option>
             </select>
           </label>
+          )}
 
           <nav onClick={() => setMenuOpen(false)} className="flex flex-col gap-1">
             {nav.map((item) => {
@@ -167,8 +197,9 @@ export function DashboardShell({
                   ? `/chats?sport=${badminton ? "badminton" : "cricket"}`
                   : item.href;
               const loginHref = `/?next=${encodeURIComponent(href)}`;
-              const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = item.exact
+                ? pathname === item.href
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
@@ -192,7 +223,7 @@ export function DashboardShell({
                 </Link>
               );
             })}
-            {isAdmin && (
+            {isAdmin && !auction && (
               <Link
                 href="/admin"
                 className={`flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
@@ -205,6 +236,7 @@ export function DashboardShell({
                 Admin
               </Link>
             )}
+            {!auction && (
             <button
               type="button"
               onClick={() => setShowLogoutDialog(true)}
@@ -213,6 +245,7 @@ export function DashboardShell({
               <span aria-hidden>🚪</span>
               Log out
             </button>
+            )}
           </nav>
 
           <div className="mt-4">

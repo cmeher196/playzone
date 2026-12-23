@@ -44,6 +44,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     details.tournamentId = tournamentId;
   }
+  if (typeof body.registrationOpen === "boolean") details.registrationOpen = body.registrationOpen;
   const rules = body.rules && typeof body.rules === "object" ? (body.rules as Record<string, unknown>) : undefined;
   return respond(await updateAuctionDetails(id, details, rules), ctx);
 }

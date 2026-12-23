@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BackButton } from "@/components/BackButton";
 import { AUCTION_RULE_NOTES, MATCH_RULES, RULE_FIELDS } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
-import { BucketCard, PoolList, TeamCards } from "@/components/auction/Boards";
+import { BucketCard, TeamCards } from "@/components/auction/Boards";
+import { ShareCard } from "@/components/auction/ShareCard";
+import { useAuction } from "@/components/auction/useAuction";
 import { LivePanel } from "@/components/auction/LivePanel";
 import { RetentionPanel } from "@/components/auction/RetentionPanel";
 import { SetupPanel } from "@/components/auction/SetupPanel";
@@ -32,7 +33,7 @@ export function AuctionRoom({
   eligibleTeams: { id: string; name: string }[];
 }) {
   const router = useRouter();
-  const [auction, setAuction] = useState(initial);
+  const [auction, setAuction] = useAuction(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -58,7 +59,7 @@ export function AuctionRoom({
       setBusy(true);
       setError(null);
       try {
-        const response = await fetch(`/api/auctions/${auction.id}/${path}`, {
+        const response = await fetch(`/api/auctions/${auction.id}${path ? `/${path}` : ""}`, {
           method,
           headers: { "Content-Type": "application/json" },
           body: body ? JSON.stringify(body) : undefined,
@@ -77,24 +78,8 @@ export function AuctionRoom({
         setBusy(false);
       }
     },
-    [auction.id],
+    [auction.id, setAuction],
   );
-
-  // Keep everyone's board fresh. A slow poll never overwrites a newer result from an action.
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const response = await fetch(`/api/auctions/${auction.id}`, { cache: "no-store" });
-        const data = (await response.json()) as { auction?: AuctionView };
-        const next = data.auction;
-        if (next) setAuction((cur) => ((next.revision ?? 0) >= (cur.revision ?? 0) ? next : cur));
-      } catch {
-        // Keep the last known board during transient network failures.
-      }
-    }, isSetup ? 4000 : 2000);
-    return () => clearInterval(timer);
-  }, [auction.id, isSetup]);
 
   async function deleteAuction() {
     setBusy(true);
@@ -121,9 +106,7 @@ export function AuctionRoom({
 
   return (
     <div className="space-y-6">
-      <BackButton fallbackHref="/auctions">← Auctions</BackButton>
-
-      <header className="flex flex-wrap items-start justify-between gap-3">
+            <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{auction.name}</h1>
           <p className="mt-1 text-sm text-white/50">
@@ -196,6 +179,15 @@ export function AuctionRoom({
         )}
       </details>
 
+      {isSetup && canControl && (
+        <ShareCard
+          auctionId={auction.id}
+          auctionName={auction.name}
+          open={auction.registrationOpen !== false}
+          busy={busy}
+          onToggle={(open) => call("", { registrationOpen: open }, "PATCH")}
+        />
+      )}
       {isSetup && (
         <SetupPanel auction={auction} canControl={canControl} viewer={{ id: currentUserId, mobile: currentUserMobile }} busy={busy} call={call} eligibleTeams={eligibleTeams} />
       )}
@@ -206,7 +198,6 @@ export function AuctionRoom({
 
       <BucketCard auction={auction} />
       <TeamCards auction={auction} />
-      {!isSetup && <PoolList auction={auction} />}
       <p className="text-xs text-white/35">Organizer: {auction.ownerName}. The board refreshes automatically for viewers.</p>
     </div>
   );
