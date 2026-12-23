@@ -33,11 +33,15 @@
   --color-white: #0b1a14;
   /* Semantic accents are chosen for dark bg; darken their text shades so they
      stay legible on a light page (fills at low opacity remain subtle tints). */
+  --color-amber-100: #92400e;
   --color-amber-200: #b45309;
   --color-amber-300: #b45309;
+  --color-rose-100: #9f1239;
   --color-rose-200: #be123c;
   --color-rose-300: #e11d48;
   --color-rose-400: #e11d48;
+  --color-sky-100: #075985;
+  --color-sky-200: #0369a1;
   --color-sky-300: #0369a1;
 }
 
