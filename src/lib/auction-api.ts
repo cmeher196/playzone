@@ -43,7 +43,7 @@ export function viewerOf(ctx: Pick<AuctionContext, "user" | "isOrganiser">) {
   return ctx.user ? { id: ctx.user.id, mobile: ctx.user.mobile, isOrganiser: ctx.isOrganiser } : undefined;
 }
 
-const ERRORS: Record<string, [number, string]> = {
+export const ERRORS: Record<string, [number, string]> = {
   "not-found": [404, "Auction not found."],
   "not-setup": [409, "That can only be done before the auction starts."],
   "already-registered": [409, "That is already in this auction."],
