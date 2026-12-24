@@ -35,6 +35,8 @@ export interface AuctionPlayer {
   soldToTeamId?: string;
   soldPrice?: number;
   soldViaRtm?: boolean;
+  /** An RTM has already been run on this player, so it can't be run again in a later round. */
+  rtmUsed?: boolean;
   /** "released" players came from a team's previous squad; they are the left-out bucket. */
   source?: "registered" | "released";
   previousTeamId?: string;
@@ -101,13 +103,15 @@ export interface AuctionBid {
 }
 
 /**
- * A right-to-match in progress. `raise`: the highest bidder may make one last
- * raise. `match`: the original team may match or decline the standing bid.
+ * A right-to-match in progress, started when bidding closes on a player the other team used to hold.
+ * `offer`: the previous team decides whether to use its RTM (nothing is spent yet).
+ * `raise`: the RTM is spent and the highest bidder may raise once.
+ * `match`: the previous team accepts or rejects the final bid.
  */
 export interface RtmState {
   teamId: string;
   playerId: string;
-  step: "raise" | "match";
+  step: "offer" | "raise" | "match";
   leaderTeamId: string;
   bid: number;
   originalBid: number;
@@ -961,6 +965,13 @@ export async function settleCurrent(id: string, result: "sold" | "unsold"): Prom
       // The bid was checked when placed; check again in case the squad changed since.
       const rules = rulesOf(auction);
       if (price > team.purse || team.players.length >= squadLimit(rules, team.ownerPlays)) return "cannot-afford";
+      const previous = rtmCandidate(auction);
+      if (previous) {
+        // Bidding is over, but the player's old team may still use its RTM before the sale is final.
+        pushUndo(auction, `Bidding closed on ${player.name}`);
+        auction.rtm = { teamId: previous.id, playerId: player.id, step: "offer", leaderTeamId: team.id, bid: price, originalBid: price };
+        return;
+      }
       pushUndo(auction, `Sold ${player.name}`);
       sellTo(auction, player, team, price, false);
     } else {
@@ -975,35 +986,41 @@ export async function settleCurrent(id: string, result: "sold" | "unsold"): Prom
 
 // --- Right to match ---------------------------------------------------------
 
-/** Whether a team may use an RTM on the player currently on the block. */
-export function rtmEligibility(auction: Auction, teamId: string): boolean {
+/** The previous team that could use an RTM on the player on the block, if there is one. */
+function rtmCandidate(auction: Auction): AuctionTeam | undefined {
   const player = currentPlayer(auction);
-  const team = auction.teams.find((item) => item.id === teamId);
-  if (!player || !team || auction.rtm || auction.currentBid == null) return false;
-  return (
-    player.previousTeamId === teamId &&
-    (team.rtmLeft ?? 0) > 0 &&
-    auction.currentBidTeamId !== teamId &&
-    teamCanPay(auction, team, auction.currentBid) === "ok"
-  );
+  if (!player || player.rtmUsed || !player.previousTeamId || auction.currentBid == null || !auction.currentBidTeamId) return undefined;
+  const team = auction.teams.find((item) => item.id === player.previousTeamId);
+  if (!team || (team.rtmLeft ?? 0) < 1 || team.id === auction.currentBidTeamId) return undefined;
+  // A team that couldn't pay the standing bid (and keep its reserve) has nothing to match.
+  return teamCanPay(auction, team, auction.currentBid) === "ok" ? team : undefined;
 }
 
-/** The player's original team uses an RTM. It is spent immediately, whatever happens next. */
-export async function exerciseRtm(id: string, teamId: string): Promise<Auction | "not-found" | LiveError> {
+/**
+ * The previous team answers the RTM offer. Using it spends one RTM card on the spot, whatever
+ * happens next; skipping it finishes the sale to the highest bidder.
+ */
+export async function rtmOffer(id: string, decision: "exercise" | "skip"): Promise<Auction | "not-found" | LiveError> {
   return updateAuction<LiveError>(id, (auction) => {
-    if (!rtmEligibility(auction, teamId)) return "rtm-unavailable";
-    const player = currentPlayer(auction)!;
-    const team = auction.teams.find((item) => item.id === teamId)!;
+    const rtm = auction.rtm;
+    if (!rtm || rtm.step !== "offer") return "rtm-unavailable";
+    const player = currentPlayer(auction);
+    const team = auction.teams.find((item) => item.id === rtm.teamId);
+    const leader = auction.teams.find((item) => item.id === rtm.leaderTeamId);
+    if (!player || !team || !leader) return "invalid";
+    if (decision === "skip") {
+      const ability = teamCanPay(auction, leader, rtm.bid);
+      if (ability !== "ok") return ability;
+      pushUndo(auction, `${team.name} skipped the RTM for ${player.name}`);
+      sellTo(auction, player, leader, rtm.bid, false);
+      auction.rtm = undefined;
+      return;
+    }
+    if ((team.rtmLeft ?? 0) < 1 || player.rtmUsed) return "rtm-unavailable";
     pushUndo(auction, `${team.name} used an RTM on ${player.name}`);
     team.rtmLeft = (team.rtmLeft ?? 0) - 1;
-    auction.rtm = {
-      teamId,
-      playerId: player.id,
-      step: "raise",
-      leaderTeamId: auction.currentBidTeamId!,
-      bid: auction.currentBid!,
-      originalBid: auction.currentBid!,
-    };
+    player.rtmUsed = true;
+    rtm.step = "raise";
   });
 }
 
