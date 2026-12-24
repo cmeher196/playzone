@@ -40,6 +40,8 @@ export interface AuctionPlayer {
   /** "released" players came from a team's previous squad; they are the left-out bucket. */
   source?: "registered" | "released";
   previousTeamId?: string;
+  /** The team matching the SMPL 1.0 team the player named when registering; it gets the RTM when there is no squad sheet entry. */
+  smpl1TeamId?: string;
   previousTeamName?: string;
   previousPrice?: number;
   /** From the registration form. */
@@ -408,9 +410,10 @@ export async function registerPlayerForAuction(
     if (released) {
       released.registrationId = player.id;
       Object.assign(released, extra);
+      linkSmpl1Team(auction, released);
       return;
     }
-    auction.players.push({
+    const entry: AuctionPlayer = {
       id: nextAuctionPlayerId(auction),
       registrationId: player.id,
       name: player.name,
@@ -421,7 +424,9 @@ export async function registerPlayerForAuction(
       round: 1,
       source: "registered",
       ...extra,
-    });
+    };
+    linkSmpl1Team(auction, entry);
+    auction.players.push(entry);
   });
 }
 
@@ -864,6 +869,15 @@ function nextPending(auction: Auction): AuctionPlayer | undefined {
   return auction.players.find((player) => player.status === "pending") ?? auction.players.find((player) => player.status === "unsold");
 }
 
+const teamKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Points a player who named an SMPL 1.0 team at the team of that name in this auction, if there is one. */
+function linkSmpl1Team(auction: Auction, player: AuctionPlayer): void {
+  if (!player.smpl1Team || player.previousTeamId) return;
+  const key = teamKey(player.smpl1Team);
+  player.smpl1TeamId = auction.teams.find((team) => teamKey(team.name) === key)?.id;
+}
+
 function currentPlayer(auction: Auction): AuctionPlayer | undefined {
   return auction.players.find((item) => item.id === auction.currentPlayerId);
 }
@@ -892,6 +906,7 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
       if (auction.players.length < 1) return "need-players";
     }
     pushUndo(auction, starting ? "Start auction" : "Bring next player");
+    for (const player of auction.players) if (player.status !== "sold") linkSmpl1Team(auction, player);
     if (starting && usesRules(auction)) {
       // Teams with no previous squad have nothing to retain: they start with the full purse.
       for (const team of auction.teams) if (team.retention?.status !== "locked") lockTeamInPlace(auction, team);
@@ -989,8 +1004,9 @@ export async function settleCurrent(id: string, result: "sold" | "unsold"): Prom
 /** The previous team that could use an RTM on the player on the block, if there is one. */
 function rtmCandidate(auction: Auction): AuctionTeam | undefined {
   const player = currentPlayer(auction);
-  if (!player || player.rtmUsed || !player.previousTeamId || auction.currentBid == null || !auction.currentBidTeamId) return undefined;
-  const team = auction.teams.find((item) => item.id === player.previousTeamId);
+  const previousTeamId = player?.previousTeamId ?? player?.smpl1TeamId;
+  if (!player || player.rtmUsed || !previousTeamId || auction.currentBid == null || !auction.currentBidTeamId) return undefined;
+  const team = auction.teams.find((item) => item.id === previousTeamId);
   if (!team || (team.rtmLeft ?? 0) < 1 || team.id === auction.currentBidTeamId) return undefined;
   // A team that couldn't pay the standing bid (and keep its reserve) has nothing to match.
   return teamCanPay(auction, team, auction.currentBid) === "ok" ? team : undefined;
