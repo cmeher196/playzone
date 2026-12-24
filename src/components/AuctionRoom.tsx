@@ -8,6 +8,7 @@ import type { AuctionView } from "@/lib/auctions";
 import { BucketCard, TeamCards } from "@/components/auction/Boards";
 import { ShareCard } from "@/components/auction/ShareCard";
 import { useAuction } from "@/components/auction/useAuction";
+import type { PlayerStats } from "@/lib/stats";
 import { LivePanel } from "@/components/auction/LivePanel";
 import { RetentionPanel } from "@/components/auction/RetentionPanel";
 import { SetupPanel } from "@/components/auction/SetupPanel";
@@ -18,12 +19,15 @@ const fmtDate = (value?: string) =>
 
 export function AuctionRoom({
   initial,
+  stats,
   canControl,
   currentUserId,
   currentUserMobile,
   eligibleTeams,
 }: {
   initial: AuctionView;
+  /** Match history by registration id, for the player on the block. */
+  stats: Record<string, PlayerStats>;
   /** The organiser or an admin. */
   canControl: boolean;
   /** The logged-in player's own registration id — undefined for guests. */
@@ -194,7 +198,7 @@ export function AuctionRoom({
       {isSetup && auction.rulesFormat && (
         <RetentionPanel auction={auction} canControl={canControl} viewer={{ id: currentUserId, mobile: currentUserMobile }} busy={busy} call={call} />
       )}
-      {!isSetup && <LivePanel auction={auction} canControl={canControl} busy={busy} call={call} />}
+      {!isSetup && <LivePanel auction={auction} canControl={canControl} busy={busy} call={call} stats={stats} />}
 
       <BucketCard auction={auction} />
       <TeamCards auction={auction} />
