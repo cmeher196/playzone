@@ -177,7 +177,7 @@ function TeamRow({
         <div className="flex flex-wrap items-center gap-2">
           <input value={owner} onChange={(event) => setOwner(event.target.value)} inputMode="numeric" maxLength={10} placeholder="Owner mobile" className={`${field} w-36 py-1.5 text-xs`} />
           <button disabled={busy || owner === (team.ownerMobile ?? "")} onClick={() => call("teams", { teamId: team.id, ownerMobile: owner || null }, "PATCH")} className={ghost}>Save owner</button>
-          <label className="flex items-center gap-1.5 text-xs text-white/60" title={`With the owner playing the squad can have ${auction.rules.maxSquadOwnerPlays} players`}>
+          <label className="flex items-center gap-1.5 text-xs text-white/60" title={`The owner plays on top of the ${auction.rules.maxSquad} auction players, making a team of ${auction.rules.maxSquad + 1}. Optional.`}>
             <input type="checkbox" checked={!!team.ownerPlays} disabled={busy} onChange={(event) => call("teams", { teamId: team.id, ownerPlays: event.target.checked }, "PATCH")} />
             Owner plays
           </label>

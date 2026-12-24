@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { OtpVerify } from "@/components/OtpVerify";
 import {
   auctionRegistrationSchema,
   BATTING_HANDS,
@@ -55,8 +54,7 @@ export function AuctionRegister({
   alreadyRegistered: boolean;
 }) {
   const [account, setAccount] = useState<Account>("unknown");
-  const [otpToken, setOtpToken] = useState<string | null>(null);
-  const [usePassword, setUsePassword] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
   const [done, setDone] = useState(alreadyRegistered);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -79,8 +77,7 @@ export function AuctionRegister({
 
   // Look the number up as soon as it is complete.
   useEffect(() => {
-    setOtpToken(null);
-    setUsePassword(false);
+    setSignInOpen(false);
     if (!mobileOk) {
       setAccount("unknown");
       return;
@@ -98,14 +95,14 @@ export function AuctionRegister({
     setServerError(null);
     if (account === "checking" || account === "unknown") return setServerError("Enter your mobile number first.");
     if (account === "new" && !values.password) return setError("password", { message: "Create a password (at least 6 characters)" });
-    if (account === "existing" && !verifiedBySession && !otpToken && !values.existingPassword) {
-      return setServerError("Verify your mobile number to update your existing account.");
+    if (account === "existing" && !verifiedBySession && !values.existingPassword) {
+      return setServerError("Sign in to update your existing account.");
     }
     try {
       const response = await fetch(`/api/auctions/${auctionId}/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...values, smpl1Team: values.smpl1 ? values.smpl1Team : undefined, otpToken: otpToken ?? undefined }),
+        body: JSON.stringify({ ...values, smpl1Team: values.smpl1 ? values.smpl1Team : undefined }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; fieldErrors?: Record<string, string> };
       if (response.ok) {
@@ -163,17 +160,16 @@ export function AuctionRegister({
         )}
         {account === "existing" && !verifiedBySession && (
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-            <p className="text-sm text-white/70">We need to confirm it&apos;s you before updating your profile.</p>
-            {usePassword ? (
+            <p className="text-sm text-white/70">This number already has an account. Sign in to update your profile and photo and join the auction.</p>
+            {signInOpen ? (
               <div className="mt-2">
-                <input type="password" autoComplete="current-password" placeholder="Your account password" className={input} {...register("existingPassword")} />
-                <button type="button" onClick={() => setUsePassword(false)} className="mt-2 text-xs text-emerald-300 hover:text-emerald-200">Use a one-time code instead</button>
+                <input type="password" autoComplete="current-password" aria-label="Account password" placeholder="Your account password" className={input} {...register("existingPassword")} />
+                <p className="mt-1.5 text-xs text-white/40">Used only to confirm it&apos;s you. It is not changed.</p>
               </div>
             ) : (
-              <>
-                <OtpVerify mobile={mobile} purpose="reset" verified={!!otpToken} onVerified={(_, token) => setOtpToken(token)} />
-                {!otpToken && <button type="button" onClick={() => setUsePassword(true)} className="mt-2 text-xs text-emerald-300 hover:text-emerald-200">Verify with my password instead</button>}
-              </>
+              <button type="button" onClick={() => setSignInOpen(true)} className="mt-2 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20">
+                Sign in to continue
+              </button>
             )}
           </div>
         )}
