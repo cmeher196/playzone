@@ -13,6 +13,7 @@ import {
   maxRetentionPrice,
   normalizeRules,
   rtmCardsFor,
+  squadLimit,
   summarizeBucket,
   type AuctionRules,
   type SheetRow,
@@ -959,7 +960,7 @@ export async function settleCurrent(id: string, result: "sold" | "unsold"): Prom
       const price = auction.currentBid ?? player.basePrice;
       // The bid was checked when placed; check again in case the squad changed since.
       const rules = rulesOf(auction);
-      if (price > team.purse || team.players.length >= (team.ownerPlays ? rules.maxSquadOwnerPlays : rules.maxSquad)) return "cannot-afford";
+      if (price > team.purse || team.players.length >= squadLimit(rules, team.ownerPlays)) return "cannot-afford";
       pushUndo(auction, `Sold ${player.name}`);
       sellTo(auction, player, team, price, false);
     } else {

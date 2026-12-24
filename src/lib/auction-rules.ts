@@ -15,9 +15,9 @@ export interface AuctionRules {
   increment: number;
   /** A team must finish with at least this many players, retained ones included. */
   minSquad: number;
-  /** Largest squad a team may buy up to. */
+  /** Players a team may hold from the auction (retained ones included). The owner is never one of them. */
   maxSquad: number;
-  /** Largest squad when the team owner also plays. */
+  /** Largest team including a playing owner. A playing owner takes one place on top of the auction squad. */
   maxSquadOwnerPlays: number;
   /** Money a team must keep back for every squad slot it has yet to fill. */
   reservePerSlot: number;
@@ -49,8 +49,8 @@ export const RULE_FIELDS: Array<{ key: keyof AuctionRules; label: string; hint?:
   { key: "basePrice", label: "Base price", money: true },
   { key: "increment", label: "Bid increment", money: true },
   { key: "minSquad", label: "Minimum squad", hint: "Including retained players" },
-  { key: "maxSquad", label: "Maximum squad" },
-  { key: "maxSquadOwnerPlays", label: "Maximum squad if the owner plays" },
+  { key: "maxSquad", label: "Auction squad size", hint: "Players bought or retained; the owner is not counted" },
+  { key: "maxSquadOwnerPlays", label: "Maximum team size", hint: "Including the owner if they play" },
   { key: "reservePerSlot", label: "Reserve per vacant slot", money: true, hint: "Kept back for each slot still to fill" },
   { key: "maxRetentions", label: "Retentions per team" },
   { key: "rtmWithRetention", label: "RTMs when a player is retained" },
@@ -92,7 +92,7 @@ export function normalizeRules(input: Partial<Record<keyof AuctionRules, unknown
   if (rules.increment < 1) return "Bid increment must be at least 1.";
   if (rules.minSquad < 1) return "Minimum squad must be at least 1.";
   if (rules.maxSquad < rules.minSquad) return "Maximum squad can't be smaller than the minimum squad.";
-  if (rules.maxSquadOwnerPlays < rules.maxSquad) return "Maximum squad if the owner plays can't be smaller than the maximum squad.";
+  if (rules.maxSquadOwnerPlays < rules.maxSquad) return "Maximum team size can't be smaller than the auction squad size.";
   if (rules.maxRetentions > rules.maxSquad) return "Retentions per team can't exceed the maximum squad.";
   if (rules.reservePerSlot * (rules.minSquad - 1) > rules.purse) {
     return "The reserve for the vacant slots is more than the purse, so no team could ever bid.";
@@ -120,8 +120,23 @@ export function legacyRules(auction: { initialPurse: number; defaultBasePrice: n
   };
 }
 
+/**
+ * How many players a team can hold from the auction. The owner plays on top of this, so a team of
+ * nine auction players plus a playing owner is ten. The team-size cap only bites if it is set below that.
+ */
 export function squadLimit(rules: AuctionRules, ownerPlays: boolean | undefined): number {
-  return ownerPlays ? rules.maxSquadOwnerPlays : rules.maxSquad;
+  return ownerPlays ? Math.min(rules.maxSquad, rules.maxSquadOwnerPlays - 1) : rules.maxSquad;
+}
+
+/** A team's progress through its auction squad: retained and bought players against the target. */
+export function squadProgress(
+  rules: AuctionRules,
+  team: { players: Array<{ retained?: boolean }>; ownerPlays?: boolean },
+): { filled: number; target: number; toBuy: number; retained: number; bought: number; teamSize: number } {
+  const target = squadLimit(rules, team.ownerPlays);
+  const filled = team.players.length;
+  const retained = team.players.filter((player) => player.retained).length;
+  return { filled, target, toBuy: Math.max(0, target - filled), retained, bought: filled - retained, teamSize: filled + (team.ownerPlays ? 1 : 0) };
 }
 
 /** Slots a team still has to fill to reach the minimum squad. */

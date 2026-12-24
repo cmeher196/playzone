@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { bidBlocker, maxAffordableBid } from "@/lib/auction-rules";
+import { bidBlocker, maxAffordableBid, squadLimit } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import { button, field, ghost, money, primary, type AuctionTeamView, type CallFn } from "./shared";
 
@@ -130,7 +130,7 @@ export function LivePanel({ auction, canControl, busy, call }: { auction: Auctio
                       <span>Bid {money(nextBid)}</span>
                     </span>
                     <span className="mt-0.5 block text-xs font-normal text-white/50">
-                      Purse {money(team.purse)} · max {money(maxBid)} · {team.players.length}/{team.ownerPlays ? rules.maxSquadOwnerPlays : rules.maxSquad}
+                      Purse {money(team.purse)} · max {money(maxBid)} · squad {team.players.length}/{squadLimit(rules, team.ownerPlays)}
                       {blocker && !isLeading ? ` · ${blocker}` : ""}
                     </span>
                   </button>

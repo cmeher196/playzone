@@ -3,7 +3,6 @@ import { auctionRegistrationSchema } from "@/lib/validation";
 import { getAuction, registerPlayerForAuction } from "@/lib/auctions";
 import { addRegistration, findByMobile, updateRecord } from "@/lib/registrations";
 import { getSessionUser, hashPassword, setSessionCookie, verifyPassword } from "@/lib/auth";
-import { verifyToken } from "@/lib/otp";
 import { saveAvatar } from "@/lib/avatars";
 import { ERRORS } from "@/lib/auction-api";
 
@@ -11,7 +10,7 @@ export const runtime = "nodejs";
 
 /**
  * The one SMPL registration form for new and existing players. A new number creates the account (password
- * required); an existing number must prove who it is (signed in, a one-time code, or its password) before
+ * required); an existing number must prove who it is (signed in, or its password) before
  * its profile is updated. Either way the player ends up in this auction's pool once.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     for (const issue of parsed.error.issues) fieldErrors[issue.path.join(".") || "form"] ??= issue.message;
     return NextResponse.json({ error: "Please check the highlighted fields.", fieldErrors }, { status: 422 });
   }
-  const { password, otpToken, existingPassword, photo, flat, whatsapp, smpl1, smpl1Team, confirm, ...profile } = parsed.data;
+  const { password, existingPassword, photo, flat, whatsapp, smpl1, smpl1Team, confirm, ...profile } = parsed.data;
   void confirm;
 
   const auction = await getAuction(id);
@@ -47,10 +46,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const session = await getSessionUser();
     const verified =
       (session && session.role !== "guest" && session.id === existing.id) ||
-      (otpToken && verifyToken(otpToken, profile.mobile)) ||
       (existingPassword && verifyPassword(existingPassword, existing.passwordHash));
     if (!verified) {
-      return NextResponse.json({ error: "Verify your mobile number to update an existing account.", needsVerification: true }, { status: 401 });
+      return NextResponse.json({ error: "Sign in to update an existing account.", needsVerification: true }, { status: 401 });
     }
   } else if (!password) {
     return NextResponse.json({ error: "Please check the highlighted fields.", fieldErrors: { password: "Create a password (at least 6 characters)" } }, { status: 422 });
