@@ -15,7 +15,7 @@ export interface ApiResult {
 }
 
 /** Calls an auction endpoint. On success the room updates itself; callers can read the result for details. */
-export type CallFn = (path: string, body?: unknown, method?: "POST" | "PATCH" | "DELETE") => Promise<ApiResult>;
+export type CallFn = (path: string, body?: unknown, method?: "GET" | "POST" | "PATCH" | "DELETE") => Promise<ApiResult>;
 
 export type AuctionTeamView = AuctionView["teams"][number];
 

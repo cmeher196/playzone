@@ -85,7 +85,16 @@ export function SquadList({ team, auction }: { team: TeamView; auction: AuctionV
   );
 }
 
-export function TeamCards({ auction, detailed = false }: { auction: AuctionView; detailed?: boolean }) {
+export function TeamCards({
+  auction,
+  detailed = false,
+  ownerControls,
+}: {
+  auction: AuctionView;
+  detailed?: boolean;
+  /** Organiser only: renders the owner editor under each team. */
+  ownerControls?: (team: TeamView) => React.ReactNode;
+}) {
   const { rules } = auction;
   const live = auction.status !== "setup";
   return (
@@ -135,6 +144,7 @@ export function TeamCards({ auction, detailed = false }: { auction: AuctionView;
               <div className="mt-3">
                 <SquadList team={team} auction={auction} />
               </div>
+              {ownerControls?.(team)}
             </div>
           );
         })}

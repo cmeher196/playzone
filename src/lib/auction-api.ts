@@ -72,6 +72,8 @@ export const ERRORS: Record<string, [number, string]> = {
   "squad-full": [409, "That team's squad is already full."],
   "no-bid": [409, "No team has bid on this player yet."],
   "rtm-unavailable": [409, "That RTM isn't available right now."],
+  "time-up": [409, "Time is up for this player. He goes to the highest bidder."],
+  "not-due": [409, "The timer hasn't run out yet."],
   "nothing-to-undo": [409, "There is nothing to undo."],
 };
 

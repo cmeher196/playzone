@@ -27,6 +27,8 @@ export interface AuctionRules {
   rtmWithRetention: number;
   /** Right-to-match cards for a team that released its whole squad. */
   rtmWithoutRetention: number;
+  /** Seconds a player stays open after the latest bid; when it runs out he is sold to the highest bidder. 0 turns the timer off. */
+  bidTimerSeconds: number;
 }
 
 /** The SMPL 2.0 rules. */
@@ -41,6 +43,7 @@ export const DEFAULT_RULES: AuctionRules = {
   maxRetentions: 1,
   rtmWithRetention: 1,
   rtmWithoutRetention: 2,
+  bidTimerSeconds: 60,
 };
 
 /** Rule labels used by the form and the rules card. */
@@ -55,6 +58,7 @@ export const RULE_FIELDS: Array<{ key: keyof AuctionRules; label: string; hint?:
   { key: "maxRetentions", label: "Retentions per team" },
   { key: "rtmWithRetention", label: "RTMs when a player is retained" },
   { key: "rtmWithoutRetention", label: "RTMs when the squad is released" },
+  { key: "bidTimerSeconds", label: "Bid timer (seconds)", hint: "Restarts after every bid; 0 turns it off. At zero the player goes to the highest bidder" },
 ];
 
 /** Match-day rules from the SMPL 2.0 sheet. Shown for reference; scoring doesn't enforce them. */
@@ -87,6 +91,7 @@ export function normalizeRules(input: Partial<Record<keyof AuctionRules, unknown
     }
     rules[key] = value;
   }
+  if (rules.bidTimerSeconds > 600) return "The bid timer can be at most 600 seconds.";
   if (rules.purse < 1) return "Purse per team must be at least 1.";
   if (rules.basePrice < 1) return "Base price must be at least 1.";
   if (rules.increment < 1) return "Bid increment must be at least 1.";
@@ -117,6 +122,7 @@ export function legacyRules(auction: { initialPurse: number; defaultBasePrice: n
     maxRetentions: 0,
     rtmWithRetention: 0,
     rtmWithoutRetention: 0,
+    bidTimerSeconds: 0,
   };
 }
 
