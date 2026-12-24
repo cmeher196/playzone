@@ -1,6 +1,6 @@
 "use client";
 
-import { maxAffordableBid, vacantSlots } from "@/lib/auction-rules";
+import { maxAffordableBid, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import { money } from "./shared";
 
@@ -95,7 +95,8 @@ export function TeamCards({ auction, detailed = false }: { auction: AuctionView;
         {auction.teams.length === 0 && <p className="text-sm text-white/40">No teams yet.</p>}
         {auction.teams.map((team) => {
           const locked = team.retention?.status === "locked";
-          const squad = team.players.length;
+          const progress = squadProgress(rules, team);
+          const squad = progress.filled;
           const maxBid = maxAffordableBid(rules, { purse: team.purse, squadSize: squad, ownerPlays: team.ownerPlays });
           const spent = team.initialPurse - team.purse;
           return (
@@ -104,12 +105,25 @@ export function TeamCards({ auction, detailed = false }: { auction: AuctionView;
                 <h3 className="font-semibold">{team.name}</h3>
                 <span className="text-emerald-300">{money(team.purse)}</span>
               </div>
-              <p className="mt-1 text-xs text-white/40">
-                {team.ownerName || team.ownerMobile ? `Owner ${team.ownerName ?? team.ownerMobile}${team.ownerPlays ? " (plays)" : ""} · ` : ""}
-                {squad}/{team.ownerPlays ? rules.maxSquadOwnerPlays : rules.maxSquad} players
-                {auction.rulesFormat && vacantSlots(rules, squad) > 0 ? ` · ${vacantSlots(rules, squad)} more needed` : ""}
-                {detailed && spent > 0 ? ` · spent ${money(spent)}` : ""}
-              </p>
+              {team.ownerName || team.ownerMobile || team.ownerPlays ? (
+                <p className="mt-1 text-xs text-white/40">
+                  Owner {team.ownerName ?? team.ownerMobile ?? ""}
+                  {team.ownerPlays ? ` (plays · team of ${progress.teamSize} with the owner)` : " (not playing)"}
+                </p>
+              ) : null}
+              <div className="mt-2" data-testid="squad-progress">
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="font-medium text-white/80">Auction squad {progress.filled}/{progress.target}</span>
+                  <span className="text-white/50">
+                    {progress.toBuy > 0 ? `${progress.toBuy} to buy` : "Squad complete"}
+                    {progress.retained > 0 ? ` · ${progress.retained} retained` : ""}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${Math.min(100, (progress.filled / Math.max(1, progress.target)) * 100)}%` }} />
+                </div>
+                {detailed && spent > 0 && <p className="mt-1 text-xs text-white/40">Spent {money(spent)}</p>}
+              </div>
               {auction.rulesFormat && (locked || live) && (
                 <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
                   <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-amber-200">

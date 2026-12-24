@@ -176,7 +176,7 @@ export function AuctionCreateForm({ tournaments, auction }: { tournaments: Tourn
             <div className="flex justify-between gap-2"><dt className="text-white/50">Match day</dt><dd className="text-right text-white">{matchDate || "—"}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-white/50">Purse / team</dt><dd className="text-right text-white">₹{Number(rules.purse || 0).toLocaleString("en-IN")}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-white/50">Base / step</dt><dd className="text-right text-white">₹{Number(rules.basePrice || 0).toLocaleString("en-IN")} / ₹{Number(rules.increment || 0).toLocaleString("en-IN")}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-white/50">Squad</dt><dd className="text-right text-white">{rules.minSquad}–{rules.maxSquad} ({rules.maxSquadOwnerPlays} if owner plays)</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-white/50">Squad</dt><dd className="text-right text-white">{rules.maxSquad} auction players (retained included), up to {rules.maxSquadOwnerPlays} with the owner</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-white/50">Reserve / slot</dt><dd className="text-right text-white">₹{Number(rules.reservePerSlot || 0).toLocaleString("en-IN")}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-white/50">RTMs</dt><dd className="text-right text-white">{rules.rtmWithRetention} kept · {rules.rtmWithoutRetention} released</dd></div>
           </dl>
