@@ -110,7 +110,7 @@ export function AuctionRoom({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{auction.name}</h1>
           <p className="mt-1 text-sm text-white/50">
-            {isSetup ? "Setup" : auction.status === "live" ? `Live · round ${auction.round}` : "Completed"} · {pending} pending · {unsold} unsold
+            {isSetup ? "Setup" : auction.status === "live" ? `Live · round ${auction.round}` : "Completed"} · {pending} pending · {unsold} unsold{!canControl && " · view only"}
           </p>
           {(when || matchDay || auction.venue) && (
             <p className="mt-1 text-sm text-white/40">

@@ -40,6 +40,7 @@ export interface AuctionPlayer {
   previousTeamName?: string;
   previousPrice?: number;
   /** From the registration form. */
+  age?: number;
   flat?: string;
   whatsapp?: string;
   smpl1Team?: string;
@@ -382,12 +383,13 @@ export type AuctionMutationResult =
 /** A registered player adds themselves to an auction's player pool. */
 export async function registerPlayerForAuction(
   auctionId: string,
-  player: { id: string; name: string; mobile?: string; playerType?: string; flat?: string; whatsapp?: string; smpl1Team?: string; photoUrl?: string },
+  player: { id: string; name: string; mobile?: string; playerType?: string; age?: number; flat?: string; whatsapp?: string; smpl1Team?: string; photoUrl?: string },
+  options: { force?: boolean } = {},
 ): Promise<AuctionMutationResult> {
-  const extra = { flat: player.flat, whatsapp: player.whatsapp, smpl1Team: player.smpl1Team, photoUrl: player.photoUrl };
+  const extra = { age: player.age, flat: player.flat, whatsapp: player.whatsapp, smpl1Team: player.smpl1Team, photoUrl: player.photoUrl };
   return updateAuction<"not-setup" | "already-registered" | "retained" | "registration-closed">(auctionId, (auction) => {
     if (auction.status !== "setup") return "not-setup";
-    if (auction.registrationOpen === false) return "registration-closed";
+    if (auction.registrationOpen === false && !options.force) return "registration-closed";
     if (auction.players.some((item) => item.registrationId === player.id)) return "already-registered";
     // A player a team has already retained isn't part of the pool.
     const retained = auction.teams.some((team) =>
@@ -415,6 +417,54 @@ export async function registerPlayerForAuction(
       source: "registered",
       ...extra,
     });
+  });
+}
+
+export interface PlayerProfilePatch {
+  name?: string;
+  mobile?: string;
+  flat?: string;
+  age?: number;
+  category?: string;
+  photoUrl?: string;
+}
+
+function applyProfile(auction: Auction, match: (player: AuctionPlayer) => boolean, patch: PlayerProfilePatch): boolean {
+  let changed = false;
+  for (const player of auction.players) {
+    if (!match(player)) continue;
+    Object.assign(player, Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)));
+    changed = true;
+    // Squads keep their own copy of the display name.
+    if (patch.name !== undefined) {
+      for (const team of auction.teams) {
+        for (const squadPlayer of team.players) {
+          if (squadPlayer.playerId === player.id || (player.registrationId && squadPlayer.playerId === player.registrationId)) squadPlayer.name = patch.name;
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+/** Pushes an edited registered profile into every auction the player is in, so each screen shows the same details. */
+export async function syncPlayerProfile(registrationId: string, patch: PlayerProfilePatch): Promise<void> {
+  for (const auction of await listAuctions()) {
+    if (!auction.players.some((player) => player.registrationId === registrationId)) continue;
+    await updateAuction(auction.id, (current) => {
+      applyProfile(current, (player) => player.registrationId === registrationId, patch);
+    });
+  }
+}
+
+/** Edits one pool entry that has no account behind it (for example a player loaded from the previous squads sheet). */
+export async function updateAuctionPlayerEntry(
+  auctionId: string,
+  poolId: string,
+  patch: PlayerProfilePatch,
+): Promise<AuctionMutationResult> {
+  return updateAuction<"invalid">(auctionId, (auction) => {
+    if (!applyProfile(auction, (player) => player.id === poolId, patch)) return "invalid";
   });
 }
 
@@ -1047,9 +1097,21 @@ export function toAuctionView(
     const visible = viewer?.isOrganiser || (viewer && isTeamOwner(team, viewer));
     return draft && !visible ? { ...team, retention: { status: "draft" as const } } : team;
   });
+  // Contact details are for the organiser only; everyone else gets a read-only view without them.
+  const open = !!viewer?.isOrganiser;
+  const players = open
+    ? auction.players
+    : auction.players.map((player) => {
+        const { mobile, whatsapp, flat, ...visible } = player;
+        void mobile; void whatsapp; void flat;
+        return visible;
+      });
   return {
     ...rest,
-    teams,
+    players,
+    teams: open
+      ? teams
+      : teams.map((team) => ({ ...team, previousSquad: team.previousSquad?.map((player) => ({ ...player, mobile: undefined })) })),
     rules: rulesOf(auction),
     rulesFormat: usesRules(auction),
     canUndo: !!last && auction.status !== "setup",

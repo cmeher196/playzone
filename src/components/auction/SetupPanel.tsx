@@ -138,7 +138,7 @@ export function SetupPanel({
         <div className="max-h-56 space-y-1.5 overflow-y-auto">
           {auction.players.length === 0 && <p className="text-xs text-white/30">None yet.</p>}
           {auction.players.map((player) => {
-            const canRemove = canControl || player.registrationId === viewer.id;
+            const canRemove = canControl;
             return (
               <div key={player.id} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm">
                 <span>

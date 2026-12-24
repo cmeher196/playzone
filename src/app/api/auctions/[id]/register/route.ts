@@ -77,6 +77,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     name: record.name,
     mobile: record.mobile,
     playerType: record.playerType,
+    age: record.age,
     flat,
     whatsapp,
     smpl1Team: details.smpl1Team,
