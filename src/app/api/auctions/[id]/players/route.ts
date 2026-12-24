@@ -1,31 +1,35 @@
 import { NextResponse } from "next/server";
 import { registerPlayerForAuction, withdrawPlayerFromAuction } from "@/lib/auctions";
-import { badRequest, loadAuction, readJson, respond } from "@/lib/auction-api";
+import { findById } from "@/lib/registrations";
+import { badRequest, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
 
 export const runtime = "nodejs";
 
-// Any registered player can add themselves to the auction's player pool.
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+// Players join through the public registration form (api/auctions/[id]/register). Adding or removing anyone
+// here is organiser/admin only; registered players have read-only access to the auction.
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
-  const ctx = await loadAuction(id);
+  const ctx = await loadAuctionAsOrganiser(id, "add players");
   if (ctx instanceof NextResponse) return ctx;
-  const user = ctx.user;
-  if (!user || user.role === "guest") return NextResponse.json({ error: "Sign in to register for an auction." }, { status: 403 });
-  return respond(await registerPlayerForAuction(id, { id: user.id, name: user.name, mobile: user.mobile, playerType: user.playerType }), ctx);
+  const body = await readJson<{ registrationId?: unknown }>(request);
+  if (!body || typeof body.registrationId !== "string") return badRequest();
+  const account = await findById(body.registrationId);
+  if (!account) return NextResponse.json({ error: "No registered player with that id." }, { status: 404 });
+  return respond(
+    await registerPlayerForAuction(
+      id,
+      { id: account.id, name: account.name, mobile: account.mobile, playerType: account.playerType, age: account.age, flat: account.flat, whatsapp: account.whatsapp, smpl1Team: account.smpl1Team },
+      { force: true },
+    ),
+    ctx,
+  );
 }
 
-// A player withdraws themselves; the organiser/admin may remove anyone.
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
-  const ctx = await loadAuction(id);
+  const ctx = await loadAuctionAsOrganiser(id, "remove players");
   if (ctx instanceof NextResponse) return ctx;
-  const user = ctx.user;
-  if (!user) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
   const body = await readJson<{ registrationId?: unknown }>(request);
-  if (!body) return badRequest();
-  const registrationId = typeof body.registrationId === "string" ? body.registrationId : user.id;
-  if (registrationId !== user.id && !ctx.isOrganiser) {
-    return NextResponse.json({ error: "You can only withdraw yourself." }, { status: 403 });
-  }
-  return respond(await withdrawPlayerFromAuction(id, registrationId), ctx);
+  if (!body || typeof body.registrationId !== "string") return badRequest();
+  return respond(await withdrawPlayerFromAuction(id, body.registrationId), ctx);
 }

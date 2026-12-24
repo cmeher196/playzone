@@ -19,7 +19,20 @@ async function shrink(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
-export function PlayerPhotoField({ value, onChange, error }: { value?: string; onChange: (photo: string) => void; error?: string }) {
+export function PlayerPhotoField({
+  value,
+  onChange,
+  error,
+  optional = false,
+  helper = "JPG, JPEG or PNG. Photo will be used for the SMPL 2.0 player auction. Existing users must also upload or update their profile photo.",
+}: {
+  value?: string;
+  onChange: (photo: string) => void;
+  error?: string;
+  /** Hides the required marker (when a photo already exists and replacing it is optional). */
+  optional?: boolean;
+  helper?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -37,7 +50,7 @@ export function PlayerPhotoField({ value, onChange, error }: { value?: string; o
 
   return (
     <div>
-      <span className="mb-1.5 block text-sm font-medium text-emerald-100/80">Profile photo <span className="text-rose-300">*</span></span>
+      <span className="mb-1.5 block text-sm font-medium text-emerald-100/80">Profile photo{!optional && <span className="text-rose-300"> *</span>}</span>
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -48,8 +61,8 @@ export function PlayerPhotoField({ value, onChange, error }: { value?: string; o
           {value ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={value} alt="Your profile" className="h-full w-full object-cover" /> : "📷"}
         </button>
         <div className="min-w-0 text-sm">
-          <p className="font-medium text-white">Upload your latest profile photo</p>
-          <p className="mt-0.5 text-white/50">JPG, JPEG or PNG. Photo will be used for the SMPL 2.0 player auction. Existing users must also upload or update their profile photo.</p>
+          <p className="font-medium text-white">{optional ? "Photo" : "Upload your latest profile photo"}</p>
+          <p className="mt-0.5 text-white/50">{helper}</p>
           <button type="button" onClick={() => input.current?.click()} className="mt-2 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20">
             {value ? "Change photo" : "Choose photo"}
           </button>

@@ -59,7 +59,6 @@ export function AuctionRegister({
   const [usePassword, setUsePassword] = useState(false);
   const [done, setDone] = useState(alreadyRegistered);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [withdrawing, setWithdrawing] = useState(false);
 
   const {
     register,
@@ -121,17 +120,6 @@ export function AuctionRegister({
     }
   });
 
-  async function withdraw() {
-    setWithdrawing(true);
-    try {
-      const response = await fetch(`/api/auctions/${auctionId}/players`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
-      if (response.ok) setDone(false);
-      else setServerError(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "Could not withdraw.");
-    } finally {
-      setWithdrawing(false);
-    }
-  }
-
   if (done) {
     return (
       <div className="flex flex-col items-center py-4 text-center">
@@ -143,11 +131,6 @@ export function AuctionRegister({
           <Link href={`/auctions/${auctionId}`} className="rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 px-5 py-2.5 text-center text-sm font-semibold text-emerald-950">
             View {auctionName}
           </Link>
-          {alreadyRegistered && (
-            <button disabled={withdrawing} onClick={withdraw} className="rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10">
-              Withdraw from the auction
-            </button>
-          )}
         </div>
         {serverError && <p className="mt-3 text-sm text-rose-300">{serverError}</p>}
       </div>
