@@ -59,9 +59,21 @@ export function PlayersView({ initial }: { initial: AuctionView }) {
           {shown.map((player) => (
             <div key={player.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{player.name}</p>
-                  <p className="text-xs text-white/40">{player.category}</p>
+                <div className="flex min-w-0 items-center gap-3">
+                  {player.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={player.photoUrl} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                  ) : (
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-lg text-white/40">{player.name.slice(0, 1)}</span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{player.name}</p>
+                    <p className="truncate text-xs text-white/40">
+                      {player.category}
+                      {player.flat ? ` · Flat ${player.flat}` : ""}
+                      {player.smpl1Team ? ` · ${player.smpl1Team}` : ""}
+                    </p>
+                  </div>
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${

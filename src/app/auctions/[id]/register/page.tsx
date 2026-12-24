@@ -35,11 +35,21 @@ export default async function AuctionRegisterPage({ params }: { params: Promise<
             <span className="text-emerald-300">{leagueName}</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight">{auction.name}</h1>
-          <p className="mx-auto mt-2 max-w-md text-white/60">Player registration. Fill in your details to join the auction pool; this also creates your account.</p>
+          <p className="mx-auto mt-2 max-w-md text-white/60">Player registration. One form for new and existing players; new players get an account too.</p>
         </header>
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 shadow-2xl shadow-black/40 backdrop-blur sm:p-7">
           {open || alreadyRegistered ? (
-            <AuctionRegister auctionId={auction.id} auctionName={auction.name} member={member ? { name: member.name } : undefined} alreadyRegistered={alreadyRegistered} />
+            <AuctionRegister
+              auctionId={auction.id}
+              auctionName={auction.name}
+              signedInMobile={member?.mobile}
+              alreadyRegistered={alreadyRegistered}
+              defaults={member ? {
+                name: member.name, mobile: member.mobile, flat: member.flat, age: member.age, whatsapp: member.whatsapp,
+                gender: member.gender, playerType: member.playerType, battingHand: member.battingHand, bowlingStyle: member.bowlingStyle,
+                smpl1Team: member.smpl1Team as never,
+              } : undefined}
+            />
           ) : (
             <div className="space-y-3 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-400/15 text-3xl">🔒</div>

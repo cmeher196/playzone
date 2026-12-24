@@ -39,6 +39,11 @@ export interface AuctionPlayer {
   previousTeamId?: string;
   previousTeamName?: string;
   previousPrice?: number;
+  /** From the registration form. */
+  flat?: string;
+  whatsapp?: string;
+  smpl1Team?: string;
+  photoUrl?: string;
 }
 
 export interface AuctionSquadPlayer {
@@ -377,8 +382,9 @@ export type AuctionMutationResult =
 /** A registered player adds themselves to an auction's player pool. */
 export async function registerPlayerForAuction(
   auctionId: string,
-  player: { id: string; name: string; mobile?: string; playerType?: string },
+  player: { id: string; name: string; mobile?: string; playerType?: string; flat?: string; whatsapp?: string; smpl1Team?: string; photoUrl?: string },
 ): Promise<AuctionMutationResult> {
+  const extra = { flat: player.flat, whatsapp: player.whatsapp, smpl1Team: player.smpl1Team, photoUrl: player.photoUrl };
   return updateAuction<"not-setup" | "already-registered" | "retained" | "registration-closed">(auctionId, (auction) => {
     if (auction.status !== "setup") return "not-setup";
     if (auction.registrationOpen === false) return "registration-closed";
@@ -394,6 +400,7 @@ export async function registerPlayerForAuction(
       : undefined;
     if (released) {
       released.registrationId = player.id;
+      Object.assign(released, extra);
       return;
     }
     auction.players.push({
@@ -406,6 +413,7 @@ export async function registerPlayerForAuction(
       status: "pending",
       round: 1,
       source: "registered",
+      ...extra,
     });
   });
 }

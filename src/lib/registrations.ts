@@ -9,6 +9,13 @@ export interface RegistrationRecord extends RegistrationInput {
   role?: "admin" | "player" | "guest";
   passwordHash?: string;
   photos?: string[];
+  /** Flat / apartment number. */
+  flat?: string;
+  whatsapp?: string;
+  /** The SMPL 1.0 team this player was part of, if any. */
+  smpl1Team?: string;
+  /** Changes whenever the profile photo (kept in the avatars collection) is replaced. */
+  photoVersion?: number;
 }
 
 /** Record with the password hash removed — safe to send to the client. */

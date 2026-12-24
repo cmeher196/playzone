@@ -348,3 +348,29 @@ export const scoreEventSchema = z.discriminatedUnion("t", [
   }),
 ]);
 export type ScoreEventInput = z.infer<typeof scoreEventSchema>;
+
+export const SMPL1_TEAMS = ["SM TITANS", "SM ROYALS", "SM PITCH PIRATES", "SM KINGS"] as const;
+
+/** Largest profile photo the server keeps (a base64 JPEG the browser has already shrunk). */
+export const MAX_PHOTO_CHARS = 250_000;
+
+// The one SMPL 2.0 form, used by new and existing users alike. A password is needed only for a new
+// account; an existing account is verified with a one-time code (or its password) instead.
+export const auctionRegistrationSchema = registrationSchema
+  .extend({
+    flat: z.string().trim().min(1, "Enter your flat / apartment number").max(20, "Flat number is too long"),
+    whatsapp: mobileField,
+    photo: z
+      .string({ error: "Upload your profile photo" })
+      .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, "Upload your profile photo (JPG or PNG)")
+      .max(MAX_PHOTO_CHARS, "That photo is too large"),
+    smpl1: z.boolean(),
+    smpl1Team: z.enum(SMPL1_TEAMS).optional(),
+    confirm: z.literal(true, { error: "Please confirm your details" }),
+    password: passwordField.optional(),
+    otpToken: z.string().optional(),
+    existingPassword: z.string().optional(),
+  })
+  .refine((value) => !value.smpl1 || value.smpl1Team, { path: ["smpl1Team"], message: "Select your SMPL 1.0 team" });
+
+export type AuctionRegistrationInput = z.infer<typeof auctionRegistrationSchema>;
