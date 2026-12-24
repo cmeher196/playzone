@@ -20,6 +20,7 @@ const fmtDate = (value?: string) =>
 export function AuctionRoom({
   initial,
   stats,
+  profiles,
   canControl,
   currentUserId,
   currentUserMobile,
@@ -28,6 +29,8 @@ export function AuctionRoom({
   initial: AuctionView;
   /** Match history by registration id, for the player on the block. */
   stats: Record<string, PlayerStats>;
+  /** Batting and bowling style by registration id, for the player on the block. */
+  profiles: Record<string, { battingHand?: string; bowlingStyle?: string }>;
   /** The organiser or an admin. */
   canControl: boolean;
   /** The logged-in player's own registration id — undefined for guests. */
@@ -198,7 +201,7 @@ export function AuctionRoom({
       {isSetup && auction.rulesFormat && (
         <RetentionPanel auction={auction} canControl={canControl} viewer={{ id: currentUserId, mobile: currentUserMobile }} busy={busy} call={call} />
       )}
-      {!isSetup && <LivePanel auction={auction} canControl={canControl} busy={busy} call={call} stats={stats} />}
+      {!isSetup && <LivePanel auction={auction} canControl={canControl} busy={busy} call={call} stats={stats} profiles={profiles} />}
 
       <BucketCard auction={auction} />
       <TeamCards auction={auction} />
