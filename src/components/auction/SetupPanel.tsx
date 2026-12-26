@@ -59,15 +59,18 @@ export function SetupPanel({
     <section className="space-y-5 rounded-3xl border border-emerald-400/20 bg-emerald-400/[0.03] p-5">
       <h2 className="text-lg font-semibold text-emerald-100">Setup</h2>
 
-      <div className="flex flex-wrap items-center gap-3">
-        {auction.registrationOpen === false ? (
-          <p className="text-sm text-white/40">Player registration is closed.</p>
-        ) : (
-          <Link href={`/auctions/${auction.id}/register`} className={primary}>
-            🙋 Register as player
-          </Link>
-        )}
-      </div>
+      {/* Read-only viewers get no registration button: players join through the link the organiser shares. */}
+      {canControl && (
+        <div className="flex flex-wrap items-center gap-3">
+          {auction.registrationOpen === false ? (
+            <p className="text-sm text-white/40">Player registration is closed.</p>
+          ) : (
+            <Link href={`/auctions/${auction.id}/register`} className={primary}>
+              🙋 Open the registration form
+            </Link>
+          )}
+        </div>
+      )}
 
       {canControl && (
         <div className="space-y-4 border-t border-white/10 pt-4">

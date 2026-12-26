@@ -14,7 +14,7 @@ export default async function AuctionTeamsViewPage({ params }: { params: Promise
 
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)} auction={{ id: auction.id, name: auction.name, canManage: canControl }}>
-      <TeamsView initial={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl })} />
+      <TeamsView initial={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl })} canControl={canControl} />
     </DashboardShell>
   );
 }

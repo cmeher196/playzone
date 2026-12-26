@@ -3,9 +3,11 @@
 import { bidBlocker, maxAffordableBid, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import type { PlayerStats } from "@/lib/stats";
+import { useRef } from "react";
 import { button, money, primary, type AuctionTeamView, type CallFn } from "./shared";
 import { PlayerPhoto } from "./PlayersView";
 import { RtmDialog } from "./RtmDialog";
+import { useBidCountdown } from "./useBidCountdown";
 
 function canAfford(auction: AuctionView, team: AuctionTeamView, amount: number): string | null {
   return bidBlocker(auction.rules, { purse: team.purse, squadSize: team.players.length, ownerPlays: team.ownerPlays }, amount);
@@ -45,6 +47,15 @@ export function LivePanel({
   const rtmOriginal = rtm && auction.teams.find((team) => team.id === rtm.teamId);
   const rtmLeader = rtm && auction.teams.find((team) => team.id === rtm.leaderTeamId);
 
+
+  // The clock runs on the server; each screen counts down the same deadline. At zero the organiser's screen
+  // asks the server to close the player (viewers' polling does the same), at most once every two seconds.
+  const lastExpireCall = useRef(0);
+  const secondsLeft = useBidCountdown(auction, () => {
+    if (!canControl || Date.now() - lastExpireCall.current < 2000) return;
+    lastExpireCall.current = Date.now();
+    void call("", undefined, "GET");
+  });
   if (!current) {
     return (
       <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8 text-center text-white/50">
@@ -106,6 +117,16 @@ export function LivePanel({
         <div className="flex flex-col gap-4 rounded-3xl border border-amber-300/30 bg-gradient-to-br from-amber-400/10 to-transparent p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-white/50">Current highest bid</p>
           <p className="font-mono text-5xl font-black text-amber-300 sm:text-6xl" data-testid="current-bid">{money(auction.currentBid ?? current.basePrice)}</p>
+          {secondsLeft !== null && !rtm && (
+            <div className="flex items-baseline justify-between gap-3" data-testid="bid-timer">
+              <p className={`font-mono text-5xl font-black tabular-nums ${secondsLeft <= 10 ? "text-rose-400" : "text-white"}`}>
+                {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:{String(secondsLeft % 60).padStart(2, "0")}
+              </p>
+              <p className="text-right text-xs text-white/50">
+                {secondsLeft === 0 ? "Closing…" : leader ? "seconds remaining · restarts on every bid" : "seconds remaining · passes if nobody bids"}
+              </p>
+            </div>
+          )}
           <div className="flex items-center gap-3 rounded-2xl bg-black/25 p-3" data-testid="leading-team">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-lg font-black text-amber-950">{leader ? initials(leader.name) : "–"}</span>
             <div className="min-w-0">

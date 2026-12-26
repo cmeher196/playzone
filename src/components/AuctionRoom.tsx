@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AUCTION_RULE_NOTES, MATCH_RULES, RULE_FIELDS } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import { BucketCard, TeamCards } from "@/components/auction/Boards";
+import { OwnerControls } from "@/components/auction/OwnerControls";
 import { ShareCard } from "@/components/auction/ShareCard";
 import { useAuction } from "@/components/auction/useAuction";
 import type { PlayerStats } from "@/lib/stats";
@@ -204,7 +205,10 @@ export function AuctionRoom({
       {!isSetup && <LivePanel auction={auction} canControl={canControl} busy={busy} call={call} stats={stats} profiles={profiles} />}
 
       <BucketCard auction={auction} />
-      <TeamCards auction={auction} />
+      <TeamCards
+        auction={auction}
+        ownerControls={canControl && !isSetup ? (team) => <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} /> : undefined}
+      />
       <p className="text-xs text-white/35">Organizer: {auction.ownerName}. The board refreshes automatically for viewers.</p>
     </div>
   );

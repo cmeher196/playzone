@@ -171,6 +171,8 @@ export interface Auction {
   currentPlayerId?: string;
   currentBid?: number;
   currentBidTeamId?: string;
+  /** When the player on the block closes unless another bid comes in (ISO time). Unset while paused for an RTM. */
+  bidDeadline?: string;
   bidHistory: AuctionBid[];
   rtm?: RtmState;
   /** Once frozen, team owners can no longer change their own retention. */
@@ -204,7 +206,8 @@ export async function getAuction(id: string): Promise<Auction | undefined> {
 }
 
 export function rulesOf(auction: Pick<Auction, "rules" | "initialPurse" | "defaultBasePrice">): AuctionRules {
-  return auction.rules ?? legacyRules(auction);
+  // Rules saved before a setting existed get its default.
+  return auction.rules ? { ...DEFAULT_RULES, ...auction.rules } : legacyRules(auction);
 }
 
 /** True for auctions that follow the rules format (retention, reserve, RTM). */
@@ -565,7 +568,8 @@ export async function updateAuctionTeam(
 ): Promise<AuctionMutationResult> {
   const owner = patch.ownerMobile ? await resolveOwner(patch.ownerMobile) : undefined;
   return updateAuction<"not-setup" | "invalid" | "already-registered">(auctionId, (auction) => {
-    if (auction.status !== "setup") return "not-setup";
+    // The owner can be set or changed at any time, before, during or after the auction; only renaming waits for setup.
+    if (patch.name !== undefined && auction.status !== "setup") return "not-setup";
     const team = auction.teams.find((item) => item.id === teamId);
     if (!team) return "invalid";
     if (patch.name !== undefined) {
@@ -863,6 +867,8 @@ export type LiveError =
   | "squad-full"
   | "no-bid"
   | "rtm-unavailable"
+  | "time-up"
+  | "not-due"
   | "nothing-to-undo";
 
 function nextPending(auction: Auction): AuctionPlayer | undefined {
@@ -880,6 +886,17 @@ function linkSmpl1Team(auction: Auction, player: AuctionPlayer): void {
 
 function currentPlayer(auction: Auction): AuctionPlayer | undefined {
   return auction.players.find((item) => item.id === auction.currentPlayerId);
+}
+
+/** Starts (or restarts) the countdown for the player on the block. */
+function armTimer(auction: Auction): void {
+  const seconds = rulesOf(auction).bidTimerSeconds;
+  auction.bidDeadline = seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : undefined;
+}
+
+/** True once the countdown for the player on the block has run out and nothing has closed him yet. */
+export function isBidTimerExpired(auction: Auction, now = Date.now()): boolean {
+  return auction.status === "live" && !!auction.currentPlayerId && !auction.rtm && !!auction.bidDeadline && now >= Date.parse(auction.bidDeadline);
 }
 
 function bidFloor(auction: Auction, player: AuctionPlayer): number {
@@ -920,6 +937,7 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
       auction.currentBid = undefined;
       auction.currentBidTeamId = undefined;
       auction.completedAt = new Date().toISOString();
+      auction.bidDeadline = undefined;
       return;
     }
     if (!hasPending && auction.players.some((player) => player.status === "unsold")) auction.round += 1;
@@ -929,6 +947,7 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
     auction.currentBidTeamId = undefined;
     next.status = "current";
     next.round = auction.round;
+    armTimer(auction);
   });
 }
 
@@ -939,6 +958,8 @@ export async function placeBid(id: string, teamId: string, amount: number): Prom
     const player = currentPlayer(auction);
     const team = auction.teams.find((item) => item.id === teamId);
     if (!player || player.status !== "current" || !team) return "invalid";
+    // Once the clock has run out the player is closed; a late bid can't change who gets him.
+    if (isBidTimerExpired(auction)) return "time-up";
     if (teamId === auction.currentBidTeamId) return "leading";
     if (amount !== bidFloor(auction, player)) return "wrong-amount";
     const ability = teamCanPay(auction, team, amount);
@@ -947,6 +968,7 @@ export async function placeBid(id: string, teamId: string, amount: number): Prom
     auction.currentBid = amount;
     auction.currentBidTeamId = teamId;
     auction.bidHistory.push({ teamId, teamName: team.name, amount, at: new Date().toISOString() });
+    armTimer(auction);
   });
 }
 
@@ -963,39 +985,59 @@ function sellTo(auction: Auction, player: AuctionPlayer, team: AuctionTeam, pric
   player.soldToTeamId = team.id;
   player.soldPrice = price;
   player.soldViaRtm = viaRtm || undefined;
+  auction.bidDeadline = undefined;
   auction.currentPlayerId = undefined;
   auction.currentBid = undefined;
   auction.currentBidTeamId = undefined;
 }
 
+/** Closes bidding on the player on the block: sells him to the highest bidder (opening the RTM offer if one applies) or passes him. */
+function closeBidding(auction: Auction, result: "sold" | "unsold", label = ""): LiveError | void {
+  const player = currentPlayer(auction);
+  if (!player || player.status !== "current") return "invalid";
+  if (result === "sold") {
+    const team = auction.teams.find((item) => item.id === auction.currentBidTeamId);
+    if (!team) return "no-bid";
+    const price = auction.currentBid ?? player.basePrice;
+    // The bid was checked when placed; check again in case the squad changed since.
+    const rules = rulesOf(auction);
+    if (price > team.purse || team.players.length >= squadLimit(rules, team.ownerPlays)) return "cannot-afford";
+    const previous = rtmCandidate(auction);
+    if (previous) {
+      // Bidding is over, but the player's old team may still use its RTM before the sale is final.
+      pushUndo(auction, `${label}Bidding closed on ${player.name}`);
+      auction.bidDeadline = undefined;
+      auction.rtm = { teamId: previous.id, playerId: player.id, step: "offer", leaderTeamId: team.id, bid: price, originalBid: price };
+      return;
+    }
+    pushUndo(auction, `${label}Sold ${player.name}`);
+    sellTo(auction, player, team, price, false);
+  } else {
+    pushUndo(auction, `${label}Unsold ${player.name}`);
+    player.status = "unsold";
+    auction.currentPlayerId = undefined;
+    auction.currentBid = undefined;
+    auction.currentBidTeamId = undefined;
+    auction.bidDeadline = undefined;
+  }
+}
+
 export async function settleCurrent(id: string, result: "sold" | "unsold"): Promise<Auction | "not-found" | LiveError> {
   return updateAuction<LiveError>(id, (auction) => {
     if (auction.rtm) return "rtm-active";
-    const player = currentPlayer(auction);
-    if (!player || player.status !== "current") return "invalid";
-    if (result === "sold") {
-      const team = auction.teams.find((item) => item.id === auction.currentBidTeamId);
-      if (!team) return "no-bid";
-      const price = auction.currentBid ?? player.basePrice;
-      // The bid was checked when placed; check again in case the squad changed since.
-      const rules = rulesOf(auction);
-      if (price > team.purse || team.players.length >= squadLimit(rules, team.ownerPlays)) return "cannot-afford";
-      const previous = rtmCandidate(auction);
-      if (previous) {
-        // Bidding is over, but the player's old team may still use its RTM before the sale is final.
-        pushUndo(auction, `Bidding closed on ${player.name}`);
-        auction.rtm = { teamId: previous.id, playerId: player.id, step: "offer", leaderTeamId: team.id, bid: price, originalBid: price };
-        return;
-      }
-      pushUndo(auction, `Sold ${player.name}`);
-      sellTo(auction, player, team, price, false);
-    } else {
-      pushUndo(auction, `Unsold ${player.name}`);
-      player.status = "unsold";
-      auction.currentPlayerId = undefined;
-      auction.currentBid = undefined;
-      auction.currentBidTeamId = undefined;
-    }
+    return closeBidding(auction, result);
+  });
+}
+
+/**
+ * Called when a screen sees the countdown reach zero. If it really has, the player goes to the highest
+ * bidder (and the RTM offer opens if it applies); with no bid at all he is passed. Safe to call many
+ * times: only the first call after the deadline changes anything.
+ */
+export async function settleIfExpired(id: string): Promise<Auction | "not-found" | LiveError> {
+  return updateAuction<LiveError>(id, (auction) => {
+    if (!isBidTimerExpired(auction)) return "not-due";
+    return closeBidding(auction, auction.currentBidTeamId ? "sold" : "unsold", "Time up: ");
   });
 }
 
@@ -1094,6 +1136,9 @@ export async function undoLast(id: string): Promise<Auction | "not-found" | Live
     const target = auction as unknown as Record<string, unknown>;
     for (const key of SNAPSHOT_KEYS) target[key] = snapshot.state[key];
     auction.undoStack = stack.slice(0, -1);
+    // Whatever was undone, the player on the block (if any) gets a fresh full countdown.
+    if (auction.status === "live" && auction.currentPlayerId && !auction.rtm) armTimer(auction);
+    else auction.bidDeadline = undefined;
   });
 }
 
@@ -1112,6 +1157,8 @@ export type AuctionView = Omit<Auction, "undoStack" | "rules"> & {
   rulesFormat: boolean;
   canUndo: boolean;
   undoLabel?: string;
+  /** The server's clock when this view was made, so every screen counts down the same time. */
+  serverNow: string;
   bucket: ReturnType<typeof summarizeBucket>;
 };
 
@@ -1142,6 +1189,7 @@ export function toAuctionView(
       });
   return {
     ...rest,
+    serverNow: new Date().toISOString(),
     players,
     teams: open
       ? teams
