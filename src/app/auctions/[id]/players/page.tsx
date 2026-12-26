@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getAuction, isAuctionOwner, toAuctionView } from "@/lib/auctions";
 import { isAdmin } from "@/lib/admin";
+import { smpl1ForAuction } from "@/lib/auction-api";
 import { getLeaderboardData } from "@/lib/stats";
 import { DashboardShell } from "@/components/DashboardShell";
 import { PlayersView } from "@/components/auction/PlayersView";
@@ -16,7 +17,7 @@ export default async function AuctionPlayersPage({ params }: { params: Promise<{
 
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)} auction={{ id: auction.id, name: auction.name, canManage: canControl }}>
-      <PlayersView initial={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl })} canControl={canControl} stats={stats} />
+      <PlayersView initial={{ ...toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl }), ...(await smpl1ForAuction(auction)) }} canControl={canControl} stats={stats} />
     </DashboardShell>
   );
 }

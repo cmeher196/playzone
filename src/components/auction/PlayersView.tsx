@@ -120,7 +120,7 @@ export function PlayersView({
                     {player.previousTeamName && <p className="mt-0.5 text-xs text-sky-200/80">Released by {player.previousTeamName} ({money(player.previousPrice ?? 0)})</p>}
                   </div>
                 </div>
-                <PlayerStatsRow stats={player.registrationId ? stats[player.registrationId] : undefined} />
+                <PlayerStatsRow stats={player.registrationId ? stats[player.registrationId] : undefined} smpl1={auction.smpl1?.[player.id]} />
                 {canControl && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/40">
                     {player.mobile && <span>📱 {player.mobile}</span>}

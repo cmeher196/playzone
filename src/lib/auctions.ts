@@ -1,3 +1,4 @@
+import type { Smpl1Public } from "./smpl1-stats";
 import {
   deleteStoredItem,
   insertStoredItem,
@@ -1160,6 +1161,9 @@ export type AuctionView = Omit<Auction, "undoStack" | "rules"> & {
   /** The server's clock when this view was made, so every screen counts down the same time. */
   serverNow: string;
   bucket: ReturnType<typeof summarizeBucket>;
+  /** SMPL 1.0 figures by auction player id, filled in by the page or the poll rather than by `toAuctionView`. */
+  smpl1?: Record<string, Smpl1Public>;
+  smpl1Version?: string;
 };
 
 /**

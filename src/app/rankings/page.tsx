@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { getLeaderboardData, type PlayerAggregate } from "@/lib/stats";
+import { getCareerLeaderboard } from "@/lib/career";
+import type { PlayerAggregate } from "@/lib/stats";
 import { battingPoints, bowlingPoints } from "@/lib/rating";
 import { removeDemoData } from "@/lib/demo-data";
 import { DashboardShell } from "@/components/DashboardShell";
@@ -30,7 +31,7 @@ export default async function RankingsPage() {
 
   await removeDemoData();
 
-  const players = (await getLeaderboardData()).filter((p) => p.role !== "admin");
+  const players = (await getCareerLeaderboard()).filter((p) => p.role !== "admin");
 
   const topRated = board(
     players,

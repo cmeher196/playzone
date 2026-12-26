@@ -256,7 +256,10 @@ function aggregateMatchIntoLeaderboard(
 }
 
 /** One efficient pass over every completed match, aggregated per player. */
-export async function getLeaderboardData(): Promise<PlayerAggregate[]> {
+export async function getLeaderboardData(
+  /** Lets a caller fold in figures that did not come from matches scored here (see career.ts). */
+  addHistory?: (player: { id: string; mobile: string }, stats: PlayerStats) => PlayerStats,
+): Promise<PlayerAggregate[]> {
   const [tournaments, standaloneMatches, players] = await Promise.all([
     listTournaments(),
     listCompletedStandaloneMatches(),
@@ -280,7 +283,7 @@ export async function getLeaderboardData(): Promise<PlayerAggregate[]> {
   for (const m of standaloneMatches) aggregateMatchIntoLeaderboard(m, ensure, bestById);
 
   return players.map((p) => {
-    const s = statsById.get(p.id) ?? emptyStats();
+    let s = statsById.get(p.id) ?? emptyStats();
     const best = bestById.get(p.id);
     if (best) s.bestBowling = `${best.w}/${best.r}`;
     const dismissals = s.battingInnings - s.notOuts;
@@ -288,6 +291,7 @@ export async function getLeaderboardData(): Promise<PlayerAggregate[]> {
     s.strikeRate = s.balls > 0 ? round((s.runs / s.balls) * 100) : null;
     s.economy =
       s.ballsBowled > 0 ? round(s.runsConceded / (s.ballsBowled / 6)) : null;
+    if (addHistory) s = addHistory(p, s);
     const points = computePoints(s);
     return {
       id: p.id,

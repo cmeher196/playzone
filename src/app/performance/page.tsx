@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { listTournamentsForPlayer } from "@/lib/tournaments";
 import { removeDemoData } from "@/lib/demo-data";
-import { getPlayerPerformance } from "@/lib/stats";
+import { getPlayerCareer } from "@/lib/career";
 import { computePoints, pointsPerMatch } from "@/lib/rating";
 import { DashboardShell } from "@/components/DashboardShell";
 import {
@@ -21,7 +21,7 @@ export default async function PerformancePage() {
   await removeDemoData();
 
   const tournaments = await listTournamentsForPlayer(user.id);
-  const { stats, recent } = await getPlayerPerformance(user.id);
+  const { career: stats, recent } = await getPlayerCareer(user.id, user.mobile);
   const points = computePoints(stats);
   const ppm = pointsPerMatch(points, stats.matches);
 

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { findById, toPublic } from "@/lib/registrations";
-import { getPlayerPerformance } from "@/lib/stats";
+import { getPlayerCareer } from "@/lib/career";
+import { toPlayerStats } from "@/lib/smpl1-stats";
 import { computePoints, pointsPerMatch } from "@/lib/rating";
 import { isAdmin } from "@/lib/admin";
 import { removeDemoData } from "@/lib/demo-data";
@@ -11,6 +12,7 @@ import {
   PlayerRatingCard,
   StatOverview,
   PerformancePanels,
+  CareerTable,
 } from "@/components/PlayerStats";
 import { formatMatchDate } from "@/lib/format";
 
@@ -40,7 +42,7 @@ export default async function PlayerProfilePage({
   if (!record) notFound();
   const player = toPublic(record);
 
-  const { stats, recent } = await getPlayerPerformance(id);
+  const { career: stats, app, smpl1, recent } = await getPlayerCareer(id, player.mobile);
   const points = computePoints(stats);
   const ppm = pointsPerMatch(points, stats.matches);
 
@@ -133,7 +135,21 @@ export default async function PlayerProfilePage({
       <StatOverview items={overview} />
 
       <h2 className="mt-6 mb-3 text-lg font-semibold text-white">Career stats</h2>
+      {smpl1 && <p className="-mt-2 mb-3 text-xs text-white/40">SMPL 1.0 plus every match scored in the app.</p>}
       <PerformancePanels stats={stats} />
+
+      {smpl1 && (
+        <>
+          <h2 className="mt-8 mb-3 text-lg font-semibold text-white">SMPL 1.0 and this app</h2>
+          <CareerTable
+            smpl1={toPlayerStats(smpl1)}
+            smpl1HighScore={`${smpl1.highScore}${smpl1.highScoreNotOut ? "*" : ""}`}
+            app={app}
+            career={stats}
+            team={smpl1.team}
+          />
+        </>
+      )}
 
       {recent.length > 0 && (
         <>

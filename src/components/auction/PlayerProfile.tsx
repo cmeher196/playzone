@@ -55,7 +55,7 @@ export function PlayerProfile({ initial, playerId, canControl, stats }: { initia
       </div>
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Career statistics</h2>
-        <PlayerStatsRow stats={stats} full />
+        <PlayerStatsRow stats={stats} smpl1={auction.smpl1?.[playerId]} full />
       </section>
       {canControl && editing && <PlayerEditor auctionId={auction.id} player={player} onSaved={setAuction} onClose={() => setEditing(false)} />}
     </div>
