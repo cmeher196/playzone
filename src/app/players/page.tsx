@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { getLeaderboardData } from "@/lib/stats";
+import { getCareerLeaderboard } from "@/lib/career";
 import { ratingTier } from "@/lib/rating";
 import { removeDemoData } from "@/lib/demo-data";
 import { DashboardShell } from "@/components/DashboardShell";
@@ -20,7 +20,7 @@ export default async function PlayersPage() {
 
   await removeDemoData();
 
-  const players = (await getLeaderboardData())
+  const players = (await getCareerLeaderboard())
     .filter((p) => p.role !== "admin")
     .sort((a, b) => b.points - a.points);
 

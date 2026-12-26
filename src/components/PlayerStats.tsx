@@ -119,3 +119,45 @@ export function PerformancePanels({ stats }: { stats: PlayerStats }) {
     </div>
   );
 }
+
+type Line = { label: string; smpl1: string | number; app: string | number; career: string | number };
+
+/** SMPL 1.0, this app and the combined career side by side. */
+export function CareerTable({ smpl1, smpl1HighScore, app, career, team }: { smpl1: PlayerStats; smpl1HighScore: string; app: PlayerStats; career: PlayerStats; team: string }) {
+  const dash = (v: number | null) => v ?? "—";
+  const lines: Line[] = [
+    { label: "Matches", smpl1: smpl1.matches, app: app.matches, career: career.matches },
+    { label: "Runs", smpl1: smpl1.runs, app: app.runs, career: career.runs },
+    { label: "High score", smpl1: smpl1HighScore, app: app.highScore, career: career.highScore },
+    { label: "Bat average", smpl1: dash(smpl1.battingAverage), app: dash(app.battingAverage), career: dash(career.battingAverage) },
+    { label: "Strike rate", smpl1: dash(smpl1.strikeRate), app: dash(app.strikeRate), career: dash(career.strikeRate) },
+    { label: "Fours / Sixes", smpl1: `${smpl1.fours} / ${smpl1.sixes}`, app: `${app.fours} / ${app.sixes}`, career: `${career.fours} / ${career.sixes}` },
+    { label: "Wickets", smpl1: smpl1.wickets, app: app.wickets, career: career.wickets },
+    { label: "Best bowling", smpl1: smpl1.bestBowling, app: app.bestBowling, career: career.bestBowling },
+    { label: "Economy", smpl1: dash(smpl1.economy), app: dash(app.economy), career: dash(career.economy) },
+  ];
+  return (
+    <div className="overflow-x-auto rounded-3xl border border-white/10 bg-white/[0.03] p-5" data-testid="career-table">
+      <table className="w-full min-w-[22rem] text-sm">
+        <thead>
+          <tr className="text-xs text-white/50">
+            <th className="pb-2 text-left font-medium"></th>
+            <th className="pb-2 text-right font-medium">SMPL 1.0<span className="block text-[10px] text-amber-300/80">{team}</span></th>
+            <th className="pb-2 text-right font-medium">Scored here</th>
+            <th className="pb-2 text-right font-medium text-emerald-300">Career</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.label} className="border-t border-white/5">
+              <td className="py-1.5 text-white/50">{line.label}</td>
+              <td className="py-1.5 text-right">{line.smpl1}</td>
+              <td className="py-1.5 text-right">{line.app}</td>
+              <td className="py-1.5 text-right font-semibold text-emerald-300">{line.career}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
