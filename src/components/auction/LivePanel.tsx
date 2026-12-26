@@ -3,6 +3,7 @@
 import { bidBlocker, maxAffordableBid, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import type { PlayerStats } from "@/lib/stats";
+import { highScoreText } from "./PlayerStats";
 import { useRef } from "react";
 import { button, money, primary, type AuctionTeamView, type CallFn } from "./shared";
 import { PlayerPhoto } from "./PlayersView";
@@ -18,9 +19,9 @@ const initials = (name: string) => name.split(/\s+/).map((part) => part[0]).join
 /** One big readable figure, for the projector-style stat row. */
 function StatTile({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-2xl bg-black/25 px-4 py-3">
-      <p className="text-xs text-white/50">{label}</p>
-      <p className="mt-0.5 font-mono text-2xl font-bold sm:text-3xl">{value}</p>
+    <div className="min-w-0 rounded-2xl bg-black/25 px-3 py-2.5">
+      <p className="truncate text-xs text-white/50">{label}</p>
+      <p className="mt-0.5 truncate font-mono text-xl font-bold sm:text-2xl">{value}</p>
     </div>
   );
 }
@@ -66,6 +67,7 @@ export function LivePanel({
 
   const nextBid = auction.currentBid == null ? current.basePrice : auction.currentBid + rules.increment;
   const playerStats = current.registrationId ? stats[current.registrationId] : undefined;
+  const smpl1 = auction.smpl1?.[current.id];
   const profile = current.registrationId ? profiles[current.registrationId] : undefined;
   const details = [profile?.battingHand && `${profile.battingHand} bat`, profile?.bowlingStyle, current.age ? `Age ${current.age}` : undefined].filter(Boolean).join(" · ");
   const lot = auction.players.findIndex((player) => player.id === current.id) + 1;
@@ -100,15 +102,33 @@ export function LivePanel({
               Base price <span className="ml-1 font-mono text-xl font-bold text-white">{money(current.basePrice)}</span>
             </p>
             {current.previousTeamName && <p className="text-sm text-sky-200">Previously {current.previousTeamName} at {money(current.previousPrice ?? 0)}</p>}
+            {smpl1 && (
+              <div data-testid="smpl1-stats">
+                <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-amber-300/80">SMPL 1.0 · {smpl1.team}</p>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
+                  <StatTile label="Matches" value={smpl1.matches} />
+                  <StatTile label="Runs" value={smpl1.runs} />
+                  <StatTile label="High score" value={highScoreText(smpl1)} />
+                  <StatTile label="Strike rate" value={smpl1.strikeRate ?? "—"} />
+                  <StatTile label="Wickets" value={smpl1.wickets} />
+                  <StatTile label="Best bowl" value={smpl1.bestBowling} />
+                  <StatTile label="Economy" value={smpl1.economy ?? "—"} />
+                  <StatTile label="Bat avg" value={smpl1.battingAverage ?? "—"} />
+                </div>
+              </div>
+            )}
             {playerStats && playerStats.matches > 0 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="player-stats">
-                <StatTile label="Matches" value={playerStats.matches} />
-                <StatTile label="Runs" value={playerStats.runs} />
-                <StatTile label="Wickets" value={playerStats.wickets} />
-                <StatTile label="Strike rate" value={playerStats.strikeRate ?? "—"} />
+              <div data-testid="player-stats">
+                {smpl1 && <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-white/40">Scored in this app</p>}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <StatTile label="Matches" value={playerStats.matches} />
+                  <StatTile label="Runs" value={playerStats.runs} />
+                  <StatTile label="Wickets" value={playerStats.wickets} />
+                  <StatTile label="Strike rate" value={playerStats.strikeRate ?? "—"} />
+                </div>
               </div>
             ) : (
-              <p className="text-sm text-white/40" data-testid="player-stats">No match history yet</p>
+              !smpl1 && <p className="text-sm text-white/40" data-testid="player-stats">No match history yet</p>
             )}
           </div>
         </div>

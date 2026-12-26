@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getAuction, isAuctionOwner, toAuctionView } from "@/lib/auctions";
 import { isAdmin } from "@/lib/admin";
+import { smpl1ForAuction } from "@/lib/auction-api";
 import { getLeaderboardData } from "@/lib/stats";
 import { listPlayers } from "@/lib/registrations";
 import { listTeams, listTeamsForTournament } from "@/lib/teams";
@@ -33,7 +34,7 @@ export default async function AuctionPage({ params }: { params: Promise<{ id: st
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)} auction={{ id: auction.id, name: auction.name, canManage: canControl }}>
       <AuctionRoom
-        initial={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl })}
+        initial={{ ...toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl }), ...(await smpl1ForAuction(auction)) }}
         canControl={canControl}
         stats={stats}
         profiles={profiles}

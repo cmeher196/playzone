@@ -2,20 +2,27 @@ import { NextResponse } from "next/server";
 import { deleteAuction, isBidTimerExpired, settleIfExpired, updateAuctionDetails, type AuctionDetails } from "@/lib/auctions";
 import { getTournament, canManageTournament } from "@/lib/tournaments";
 import { isAdmin } from "@/lib/admin";
-import { badRequest, loadAuction, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
+import { badRequest, loadAuction, smpl1ForAuction, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
 
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
+  const have = new URL(request.url).searchParams.get("smpl1");
   const ctx = await loadAuction(id);
   if (ctx instanceof NextResponse) return ctx;
   // The bid countdown has no background job behind it: whichever screen polls first after it runs out closes the player.
   if (isBidTimerExpired(ctx.auction)) {
     const settled = await settleIfExpired(id);
-    if (typeof settled !== "string") return respond(settled, ctx);
+    if (typeof settled !== "string") return respond(settled, ctx, await smpl1Extra(settled, have));
   }
-  return respond(ctx.auction, ctx);
+  return respond(ctx.auction, ctx, await smpl1Extra(ctx.auction, have));
+}
+
+/** The SMPL 1.0 stats map is only sent when it differs from the version the screen already holds. */
+async function smpl1Extra(auction: Parameters<typeof smpl1ForAuction>[0], have: string | null) {
+  const { smpl1, smpl1Version } = await smpl1ForAuction(auction);
+  return have === smpl1Version ? { smpl1Version } : { smpl1, smpl1Version };
 }
 
 const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined);

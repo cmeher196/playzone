@@ -9,7 +9,8 @@ import {
   type Actor,
   type Auction,
 } from "./auctions";
-import type { PublicPlayer } from "./registrations";
+import { findById, type PublicPlayer } from "./registrations";
+import { smpl1StatsForPlayers, smpl1Version, type Smpl1Public } from "./smpl1-stats";
 
 export interface AuctionContext {
   user: PublicPlayer | null;
@@ -107,3 +108,9 @@ export async function readJson<T extends Record<string, unknown>>(request: Reque
 }
 
 export const badRequest = () => NextResponse.json({ error: "Invalid request." }, { status: 400 });
+
+/** SMPL 1.0 stats for the players in this auction, matched by mobile number, with a version so screens only refetch on change. */
+export async function smpl1ForAuction(auction: Auction): Promise<{ smpl1: Record<string, Smpl1Public>; smpl1Version: string }> {
+  const smpl1 = await smpl1StatsForPlayers(auction.players, async (id) => (await findById(id))?.mobile);
+  return { smpl1, smpl1Version: smpl1Version(smpl1) };
+}
