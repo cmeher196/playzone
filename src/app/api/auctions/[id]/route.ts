@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteAuction, isBidTimerExpired, settleIfExpired, updateAuctionDetails, type AuctionDetails } from "@/lib/auctions";
+import { deleteAuction, updateAuctionDetails, type AuctionDetails } from "@/lib/auctions";
 import { getTournament, canManageTournament } from "@/lib/tournaments";
 import { isAdmin } from "@/lib/admin";
 import { badRequest, loadAuction, smpl1ForAuction, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
@@ -11,11 +11,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const have = new URL(request.url).searchParams.get("smpl1");
   const ctx = await loadAuction(id);
   if (ctx instanceof NextResponse) return ctx;
-  // The bid countdown has no background job behind it: whichever screen polls first after it runs out closes the player.
-  if (isBidTimerExpired(ctx.auction)) {
-    const settled = await settleIfExpired(id);
-    if (typeof settled !== "string") return respond(settled, ctx, await smpl1Extra(settled, have));
-  }
   return respond(ctx.auction, ctx, await smpl1Extra(ctx.auction, have));
 }
 

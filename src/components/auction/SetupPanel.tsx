@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { PLAYER_TYPES } from "@/lib/validation";
 import type { AuctionView } from "@/lib/auctions";
+import { ImportPlayers } from "./ImportPlayers";
 import { danger, field, ghost, isOwnerOf, money, primary, type AuctionTeamView, type CallFn, type Viewer } from "./shared";
 
 const SHEET_EXAMPLE = `Team\tPlayer\tMobile\tRole\tPrice
@@ -97,6 +98,8 @@ export function SetupPanel({
               </div>
             </div>
           )}
+
+          <ImportPlayers auctionId={auction.id} busy={busy} call={call} />
 
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs text-white/50">

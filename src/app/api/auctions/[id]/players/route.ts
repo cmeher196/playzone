@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return respond(
     await registerPlayerForAuction(
       id,
-      { id: account.id, name: account.name, mobile: account.mobile, playerType: account.playerType, age: account.age, flat: account.flat, whatsapp: account.whatsapp, smpl1Team: account.smpl1Team },
+      { id: account.id, name: account.name, mobile: account.mobile, playerType: account.playerType, age: account.age, flat: account.flat, smpl1Team: account.smpl1Team },
       { force: true },
     ),
     ctx,

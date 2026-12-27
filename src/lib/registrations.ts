@@ -11,6 +11,7 @@ export interface RegistrationRecord extends RegistrationInput {
   photos?: string[];
   /** Flat / apartment number. */
   flat?: string;
+  /** Legacy: no longer collected. */
   whatsapp?: string;
   /** The SMPL 1.0 team this player was part of, if any. */
   smpl1Team?: string;

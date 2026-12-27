@@ -1,14 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { bidBlocker, maxAffordableBid, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import type { PlayerStats } from "@/lib/stats";
 import { highScoreText } from "./PlayerStats";
-import { useRef } from "react";
 import { button, money, primary, type AuctionTeamView, type CallFn } from "./shared";
-import { PlayerPhoto } from "./PlayersView";
+import { PlayerPhoto } from "../PlayerPhoto";
 import { RtmDialog } from "./RtmDialog";
-import { useBidCountdown } from "./useBidCountdown";
+import { PlayerDraw, type DrawCandidate } from "./PlayerDraw";
 
 function canAfford(auction: AuctionView, team: AuctionTeamView, amount: number): string | null {
   return bidBlocker(auction.rules, { purse: team.purse, squadSize: team.players.length, ownerPlays: team.ownerPlays }, amount);
@@ -33,6 +33,7 @@ export function LivePanel({
   call,
   stats,
   profiles,
+  animateInitial = false,
 }: {
   auction: AuctionView;
   canControl: boolean;
@@ -40,8 +41,21 @@ export function LivePanel({
   call: CallFn;
   stats: Record<string, PlayerStats>;
   profiles: Record<string, { battingHand?: string; bowlingStyle?: string }>;
+  /** True when this screen was opened during setup, so the very first player is drawn with the animation too. */
+  animateInitial?: boolean;
 }) {
   const { rules } = auction;
+  // Every screen plays the draw when a different player arrives on the block. The organiser's screen starts it
+  // the moment "Bring next player" is pressed, so the wait for the server is part of the shuffle.
+  const [seenId, setSeenId] = useState<string | undefined>(animateInitial ? undefined : auction.currentPlayerId);
+  const [drawing, setDrawing] = useState(false);
+  const [requested, setRequested] = useState(false);
+  if (auction.currentPlayerId && auction.currentPlayerId !== seenId) {
+    setSeenId(auction.currentPlayerId);
+    setDrawing(true);
+  } else if (!auction.currentPlayerId && seenId) {
+    setSeenId(undefined);
+  }
   const current = auction.players.find((player) => player.id === auction.currentPlayerId);
   const leader = auction.teams.find((team) => team.id === auction.currentBidTeamId);
   const rtm = auction.rtm;
@@ -49,19 +63,63 @@ export function LivePanel({
   const rtmLeader = rtm && auction.teams.find((team) => team.id === rtm.leaderTeamId);
 
 
-  // The clock runs on the server; each screen counts down the same deadline. At zero the organiser's screen
-  // asks the server to close the player (viewers' polling does the same), at most once every two seconds.
-  const lastExpireCall = useRef(0);
-  const secondsLeft = useBidCountdown(auction, () => {
-    if (!canControl || Date.now() - lastExpireCall.current < 2000) return;
-    lastExpireCall.current = Date.now();
-    void call("", undefined, "GET");
-  });
-  if (!current) {
+  const toCandidate = (player: AuctionView["players"][number]): DrawCandidate => ({ id: player.id, name: player.name, category: player.category, photoUrl: player.photoUrl });
+  if (drawing || requested) {
     return (
-      <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8 text-center text-white/50">
-        {auction.status === "completed" ? "Auction completed." : "Bring the next player to the block."}
-      </div>
+      <PlayerDraw
+        pool={auction.players.filter((player) => player.status !== "sold").map(toCandidate)}
+        target={drawing && current ? toCandidate(current) : undefined}
+        onDone={() => {
+          setDrawing(false);
+          setRequested(false);
+        }}
+      />
+    );
+  }
+
+  if (!current) {
+    const last = auction.lastResult;
+    const left = auction.players.filter((player) => player.status === "pending" || player.status === "unsold").length;
+    async function bringNext() {
+      setRequested(true);
+      const result = await call("start");
+      if (!result.ok || !result.data.auction?.currentPlayerId) setRequested(false);
+    }
+    return (
+      <section className="space-y-5 rounded-3xl border border-white/10 bg-white/[0.03] p-8 text-center" data-testid="between-players">
+        {last && (
+          <div className={`mx-auto max-w-xl rounded-2xl border p-5 ${last.result === "sold" ? "border-emerald-400/40 bg-emerald-400/10" : "border-amber-300/40 bg-amber-400/10"}`} data-testid="last-result">
+            <p className={`text-xs font-bold uppercase tracking-[0.3em] ${last.result === "sold" ? "text-emerald-300" : "text-amber-300"}`}>
+              {last.result === "sold" ? (last.viaRtm ? "Sold via RTM" : "Sold") : "Unsold"}
+            </p>
+            <p className="mt-1 text-3xl font-black">{last.name}</p>
+            {last.result === "sold" && last.teamName && last.price != null && (
+              <p className="mt-1 text-lg text-white/70">
+                to <b className="text-white">{last.teamName}</b> for <b className="font-mono text-amber-300">{money(last.price)}</b>
+              </p>
+            )}
+          </div>
+        )}
+        {auction.status === "completed" ? (
+          <p className="text-white/50">Auction completed.</p>
+        ) : auction.rtm ? (
+          <p className="text-white/50">Right to match in progress…</p>
+        ) : canControl ? (
+          <div className="space-y-2">
+            <button
+              disabled={busy}
+              onClick={() => void (left > 0 ? bringNext() : call("start"))}
+              className={`${primary} px-8 py-4 text-lg`}
+              data-testid="bring-next"
+            >
+              {left > 0 ? "🎲 Bring next player" : "🏁 Finish auction"}
+            </button>
+            {left > 0 && <p className="text-xs text-white/40">{left} player{left === 1 ? "" : "s"} left in the bucket. The next one is picked at random.</p>}
+          </div>
+        ) : (
+          <p className="text-white/50">{last ? "Waiting for the organiser to bring the next player…" : "Bring the next player to the block."}</p>
+        )}
+      </section>
     );
   }
 
@@ -137,16 +195,6 @@ export function LivePanel({
         <div className="flex flex-col gap-4 rounded-3xl border border-amber-300/30 bg-gradient-to-br from-amber-400/10 to-transparent p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-white/50">Current highest bid</p>
           <p className="font-mono text-5xl font-black text-amber-300 sm:text-6xl" data-testid="current-bid">{money(auction.currentBid ?? current.basePrice)}</p>
-          {secondsLeft !== null && !rtm && (
-            <div className="flex items-baseline justify-between gap-3" data-testid="bid-timer">
-              <p className={`font-mono text-5xl font-black tabular-nums ${secondsLeft <= 10 ? "text-rose-400" : "text-white"}`}>
-                {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:{String(secondsLeft % 60).padStart(2, "0")}
-              </p>
-              <p className="text-right text-xs text-white/50">
-                {secondsLeft === 0 ? "Closing…" : leader ? "seconds remaining · restarts on every bid" : "seconds remaining · passes if nobody bids"}
-              </p>
-            </div>
-          )}
           <div className="flex items-center gap-3 rounded-2xl bg-black/25 p-3" data-testid="leading-team">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-lg font-black text-amber-950">{leader ? initials(leader.name) : "–"}</span>
             <div className="min-w-0">
@@ -171,7 +219,16 @@ export function LivePanel({
           {canControl && !rtm && (
             <div className="mt-auto flex flex-wrap gap-2 border-t border-white/10 pt-4">
               <button disabled={busy || !leader} onClick={() => call("settle", { result: "sold" })} className={primary}>Sold{leader ? ` to ${leader.name}` : ""}</button>
-              <button disabled={busy} onClick={() => call("settle", { result: "unsold" })} className={`${button} bg-amber-400 text-amber-950`}>Pass / Unsold</button>
+              <button
+                disabled={busy || !!leader}
+                onClick={() => call("settle", { result: "unsold" })}
+                title={leader ? "A bid is on, so he has to be sold. Use Undo to take the bid back." : undefined}
+                className={`${button} bg-amber-400 text-amber-950`}
+                data-testid="pass-unsold"
+              >
+                Pass / Unsold
+              </button>
+              {leader && <p className="w-full text-xs text-white/50">A bid is on, so {current.name} has to be sold to {leader.name}. Use Undo (top right) to take the bid back.</p>}
             </div>
           )}
         </div>

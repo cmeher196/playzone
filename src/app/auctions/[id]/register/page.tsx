@@ -45,7 +45,7 @@ export default async function AuctionRegisterPage({ params }: { params: Promise<
               signedInMobile={member?.mobile}
               alreadyRegistered={alreadyRegistered}
               defaults={member ? {
-                name: member.name, mobile: member.mobile, flat: member.flat, age: member.age, whatsapp: member.whatsapp,
+                name: member.name, mobile: member.mobile, flat: member.flat, age: member.age,
                 gender: member.gender, playerType: member.playerType, battingHand: member.battingHand, bowlingStyle: member.bowlingStyle,
                 smpl1Team: member.smpl1Team as never,
               } : undefined}

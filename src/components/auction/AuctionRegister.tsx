@@ -30,7 +30,6 @@ export interface RegisterDefaults {
   mobile?: string;
   flat?: string;
   age?: number;
-  whatsapp?: string;
   gender?: (typeof GENDERS)[number];
   playerType?: (typeof PLAYER_TYPES)[number];
   battingHand?: (typeof BATTING_HANDS)[number];
@@ -195,11 +194,6 @@ export function AuctionRegister({
         </div>
       </div>
 
-      <div>
-        <label htmlFor="whatsapp" className={label}>WhatsApp number <span className="text-rose-300">*</span></label>
-        <input id="whatsapp" type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit WhatsApp number" className={input} {...register("whatsapp", { setValueAs: (value: string) => value.replace(/\D/g, "") })} />
-        {errors.whatsapp && <p className={err}>{errors.whatsapp.message}</p>}
-      </div>
 
       <div>
         <span className={label}>Gender</span>
