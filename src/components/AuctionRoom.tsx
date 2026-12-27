@@ -42,6 +42,7 @@ export function AuctionRoom({
 }) {
   const router = useRouter();
   const [auction, setAuction] = useAuction(initial);
+  const [startedInSetup] = useState(initial.status === "setup");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -139,9 +140,9 @@ export function AuctionRoom({
                 ↩ Undo{auction.undoLabel ? `: ${auction.undoLabel}` : ""}
               </button>
             )}
-            {!current && !auction.rtm && auction.status !== "completed" && (
+            {isSetup && (
               <button disabled={busy || startBlocker !== null} title={startBlocker ?? undefined} onClick={() => call("start")} className={primary}>
-                {isSetup ? "▶ Start auction" : pending || unsold ? "Bring next player" : "Finish auction"}
+                ▶ Start auction
               </button>
             )}
             <Link href={`/auctions/${auction.id}/edit`} className={ghost}>✎ Edit</Link>
@@ -202,7 +203,7 @@ export function AuctionRoom({
       {isSetup && auction.rulesFormat && (
         <RetentionPanel auction={auction} canControl={canControl} viewer={{ id: currentUserId, mobile: currentUserMobile }} busy={busy} call={call} />
       )}
-      {!isSetup && <LivePanel auction={auction} canControl={canControl} busy={busy} call={call} stats={stats} profiles={profiles} />}
+      {!isSetup && <LivePanel animateInitial={startedInSetup} auction={auction} canControl={canControl} busy={busy} call={call} stats={stats} profiles={profiles} />}
 
       <BucketCard auction={auction} />
       <TeamCards
