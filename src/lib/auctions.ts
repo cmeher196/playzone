@@ -1,3 +1,4 @@
+import type { ImportRow } from "./player-import";
 import type { Smpl1Public } from "./smpl1-stats";
 import {
   deleteStoredItem,
@@ -39,7 +40,7 @@ export interface AuctionPlayer {
   /** An RTM has already been run on this player, so it can't be run again in a later round. */
   rtmUsed?: boolean;
   /** "released" players came from a team's previous squad; they are the left-out bucket. */
-  source?: "registered" | "released";
+  source?: "registered" | "released" | "imported";
   previousTeamId?: string;
   /** The team matching the SMPL 1.0 team the player named when registering; it gets the RTM when there is no squad sheet entry. */
   smpl1TeamId?: string;
@@ -48,6 +49,7 @@ export interface AuctionPlayer {
   /** From the registration form. */
   age?: number;
   flat?: string;
+  /** Old registrations may still carry one; it is no longer collected and never shown to viewers. */
   whatsapp?: string;
   smpl1Team?: string;
   photoUrl?: string;
@@ -173,7 +175,6 @@ export interface Auction {
   currentBid?: number;
   currentBidTeamId?: string;
   /** When the player on the block closes unless another bid comes in (ISO time). Unset while paused for an RTM. */
-  bidDeadline?: string;
   bidHistory: AuctionBid[];
   rtm?: RtmState;
   /** Once frozen, team owners can no longer change their own retention. */
@@ -394,10 +395,10 @@ export type AuctionMutationResult =
 /** A registered player adds themselves to an auction's player pool. */
 export async function registerPlayerForAuction(
   auctionId: string,
-  player: { id: string; name: string; mobile?: string; playerType?: string; age?: number; flat?: string; whatsapp?: string; smpl1Team?: string; photoUrl?: string },
+  player: { id: string; name: string; mobile?: string; playerType?: string; age?: number; flat?: string; smpl1Team?: string; photoUrl?: string },
   options: { force?: boolean } = {},
 ): Promise<AuctionMutationResult> {
-  const extra = { age: player.age, flat: player.flat, whatsapp: player.whatsapp, smpl1Team: player.smpl1Team, photoUrl: player.photoUrl };
+  const extra = { age: player.age, flat: player.flat, smpl1Team: player.smpl1Team, photoUrl: player.photoUrl };
   return updateAuction<"not-setup" | "already-registered" | "retained" | "registration-closed">(auctionId, (auction) => {
     if (auction.status !== "setup") return "not-setup";
     if (auction.registrationOpen === false && !options.force) return "registration-closed";
@@ -407,9 +408,9 @@ export async function registerPlayerForAuction(
       team.players.some((squadPlayer) => squadPlayer.retained && squadPlayer.playerId === player.id),
     );
     if (retained) return "retained";
-    // A released player who registers again is the same person, not a second entry.
+    // A released or manually imported player who registers is the same person, not a second entry.
     const released = player.mobile
-      ? auction.players.find((item) => item.previousTeamId && !item.registrationId && item.mobile === player.mobile)
+      ? auction.players.find((item) => !item.registrationId && item.mobile === player.mobile)
       : undefined;
     if (released) {
       released.registrationId = player.id;
@@ -432,6 +433,70 @@ export async function registerPlayerForAuction(
     linkSmpl1Team(auction, entry);
     auction.players.push(entry);
   });
+}
+
+/** What the import knows about a mobile that is already registered, so the row links to the account. */
+export interface ImportAccount {
+  id: string;
+  name: string;
+  playerType?: string;
+  age?: number;
+  flat?: string;
+  smpl1Team?: string;
+  photoUrl?: string;
+}
+
+export interface ImportSummary {
+  /** New players added to the pool. */
+  added: number;
+  /** Of those, how many were matched to an existing registration by mobile. */
+  linked: number;
+  /** Rows left out because the player is already in this auction (or already retained). */
+  skipped: { name: string; mobile: string; reason: string }[];
+}
+
+/** Adds sheet rows to the pool. Used for the real import and, on a copy, for the preview. */
+export function applyPlayerImport(auction: Auction, rows: ImportRow[], accounts: Map<string, ImportAccount>): ImportSummary {
+  const summary: ImportSummary = { added: 0, linked: 0, skipped: [] };
+  for (const row of rows) {
+    const account = accounts.get(row.mobile);
+    const inPool = auction.players.some((item) => item.mobile === row.mobile || (account && item.registrationId === account.id));
+    const retained = !!account && auction.teams.some((team) => team.players.some((squadPlayer) => squadPlayer.retained && squadPlayer.playerId === account.id));
+    if (inPool || retained) {
+      summary.skipped.push({ name: row.name, mobile: row.mobile, reason: retained ? "retained by a team" : "already in this auction" });
+      continue;
+    }
+    const entry: AuctionPlayer = {
+      id: nextAuctionPlayerId(auction),
+      registrationId: account?.id,
+      name: account?.name ?? row.name,
+      mobile: row.mobile,
+      basePrice: row.basePrice ?? rulesOf(auction).basePrice,
+      category: account?.playerType ?? row.role,
+      status: "pending",
+      round: 1,
+      source: "imported",
+      age: account?.age ?? row.age,
+      flat: account?.flat ?? row.flat,
+      smpl1Team: account?.smpl1Team ?? row.smpl1Team,
+      photoUrl: account?.photoUrl,
+    };
+    linkSmpl1Team(auction, entry);
+    auction.players.push(entry);
+    summary.added += 1;
+    if (account) summary.linked += 1;
+  }
+  return summary;
+}
+
+/** Organiser import of players from a CSV / Excel sheet, for when registration didn't reach everyone. */
+export async function importPlayers(auctionId: string, rows: ImportRow[], accounts: Map<string, ImportAccount>): Promise<{ result: Auction | "not-found" | "not-setup"; summary: ImportSummary }> {
+  let summary: ImportSummary = { added: 0, linked: 0, skipped: [] };
+  const result = await updateAuction<"not-setup">(auctionId, (auction) => {
+    if (auction.status !== "setup") return "not-setup";
+    summary = applyPlayerImport(auction, rows, accounts);
+  });
+  return { result, summary };
 }
 
 export interface PlayerProfilePatch {
@@ -868,8 +933,6 @@ export type LiveError =
   | "squad-full"
   | "no-bid"
   | "rtm-unavailable"
-  | "time-up"
-  | "not-due"
   | "nothing-to-undo";
 
 function nextPending(auction: Auction): AuctionPlayer | undefined {
@@ -887,17 +950,6 @@ function linkSmpl1Team(auction: Auction, player: AuctionPlayer): void {
 
 function currentPlayer(auction: Auction): AuctionPlayer | undefined {
   return auction.players.find((item) => item.id === auction.currentPlayerId);
-}
-
-/** Starts (or restarts) the countdown for the player on the block. */
-function armTimer(auction: Auction): void {
-  const seconds = rulesOf(auction).bidTimerSeconds;
-  auction.bidDeadline = seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : undefined;
-}
-
-/** True once the countdown for the player on the block has run out and nothing has closed him yet. */
-export function isBidTimerExpired(auction: Auction, now = Date.now()): boolean {
-  return auction.status === "live" && !!auction.currentPlayerId && !auction.rtm && !!auction.bidDeadline && now >= Date.parse(auction.bidDeadline);
 }
 
 function bidFloor(auction: Auction, player: AuctionPlayer): number {
@@ -938,7 +990,6 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
       auction.currentBid = undefined;
       auction.currentBidTeamId = undefined;
       auction.completedAt = new Date().toISOString();
-      auction.bidDeadline = undefined;
       return;
     }
     if (!hasPending && auction.players.some((player) => player.status === "unsold")) auction.round += 1;
@@ -948,7 +999,6 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
     auction.currentBidTeamId = undefined;
     next.status = "current";
     next.round = auction.round;
-    armTimer(auction);
   });
 }
 
@@ -959,8 +1009,6 @@ export async function placeBid(id: string, teamId: string, amount: number): Prom
     const player = currentPlayer(auction);
     const team = auction.teams.find((item) => item.id === teamId);
     if (!player || player.status !== "current" || !team) return "invalid";
-    // Once the clock has run out the player is closed; a late bid can't change who gets him.
-    if (isBidTimerExpired(auction)) return "time-up";
     if (teamId === auction.currentBidTeamId) return "leading";
     if (amount !== bidFloor(auction, player)) return "wrong-amount";
     const ability = teamCanPay(auction, team, amount);
@@ -969,7 +1017,6 @@ export async function placeBid(id: string, teamId: string, amount: number): Prom
     auction.currentBid = amount;
     auction.currentBidTeamId = teamId;
     auction.bidHistory.push({ teamId, teamName: team.name, amount, at: new Date().toISOString() });
-    armTimer(auction);
   });
 }
 
@@ -986,14 +1033,13 @@ function sellTo(auction: Auction, player: AuctionPlayer, team: AuctionTeam, pric
   player.soldToTeamId = team.id;
   player.soldPrice = price;
   player.soldViaRtm = viaRtm || undefined;
-  auction.bidDeadline = undefined;
   auction.currentPlayerId = undefined;
   auction.currentBid = undefined;
   auction.currentBidTeamId = undefined;
 }
 
 /** Closes bidding on the player on the block: sells him to the highest bidder (opening the RTM offer if one applies) or passes him. */
-function closeBidding(auction: Auction, result: "sold" | "unsold", label = ""): LiveError | void {
+function closeBidding(auction: Auction, result: "sold" | "unsold"): LiveError | void {
   const player = currentPlayer(auction);
   if (!player || player.status !== "current") return "invalid";
   if (result === "sold") {
@@ -1006,20 +1052,18 @@ function closeBidding(auction: Auction, result: "sold" | "unsold", label = ""): 
     const previous = rtmCandidate(auction);
     if (previous) {
       // Bidding is over, but the player's old team may still use its RTM before the sale is final.
-      pushUndo(auction, `${label}Bidding closed on ${player.name}`);
-      auction.bidDeadline = undefined;
+      pushUndo(auction, `Bidding closed on ${player.name}`);
       auction.rtm = { teamId: previous.id, playerId: player.id, step: "offer", leaderTeamId: team.id, bid: price, originalBid: price };
       return;
     }
-    pushUndo(auction, `${label}Sold ${player.name}`);
+    pushUndo(auction, `Sold ${player.name}`);
     sellTo(auction, player, team, price, false);
   } else {
-    pushUndo(auction, `${label}Unsold ${player.name}`);
+    pushUndo(auction, `Unsold ${player.name}`);
     player.status = "unsold";
     auction.currentPlayerId = undefined;
     auction.currentBid = undefined;
     auction.currentBidTeamId = undefined;
-    auction.bidDeadline = undefined;
   }
 }
 
@@ -1027,18 +1071,6 @@ export async function settleCurrent(id: string, result: "sold" | "unsold"): Prom
   return updateAuction<LiveError>(id, (auction) => {
     if (auction.rtm) return "rtm-active";
     return closeBidding(auction, result);
-  });
-}
-
-/**
- * Called when a screen sees the countdown reach zero. If it really has, the player goes to the highest
- * bidder (and the RTM offer opens if it applies); with no bid at all he is passed. Safe to call many
- * times: only the first call after the deadline changes anything.
- */
-export async function settleIfExpired(id: string): Promise<Auction | "not-found" | LiveError> {
-  return updateAuction<LiveError>(id, (auction) => {
-    if (!isBidTimerExpired(auction)) return "not-due";
-    return closeBidding(auction, auction.currentBidTeamId ? "sold" : "unsold", "Time up: ");
   });
 }
 
@@ -1137,9 +1169,6 @@ export async function undoLast(id: string): Promise<Auction | "not-found" | Live
     const target = auction as unknown as Record<string, unknown>;
     for (const key of SNAPSHOT_KEYS) target[key] = snapshot.state[key];
     auction.undoStack = stack.slice(0, -1);
-    // Whatever was undone, the player on the block (if any) gets a fresh full countdown.
-    if (auction.status === "live" && auction.currentPlayerId && !auction.rtm) armTimer(auction);
-    else auction.bidDeadline = undefined;
   });
 }
 
@@ -1158,8 +1187,6 @@ export type AuctionView = Omit<Auction, "undoStack" | "rules"> & {
   rulesFormat: boolean;
   canUndo: boolean;
   undoLabel?: string;
-  /** The server's clock when this view was made, so every screen counts down the same time. */
-  serverNow: string;
   bucket: ReturnType<typeof summarizeBucket>;
   /** SMPL 1.0 figures by auction player id, filled in by the page or the poll rather than by `toAuctionView`. */
   smpl1?: Record<string, Smpl1Public>;
@@ -1193,7 +1220,6 @@ export function toAuctionView(
       });
   return {
     ...rest,
-    serverNow: new Date().toISOString(),
     players,
     teams: open
       ? teams

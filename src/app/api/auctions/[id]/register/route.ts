@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     for (const issue of parsed.error.issues) fieldErrors[issue.path.join(".") || "form"] ??= issue.message;
     return NextResponse.json({ error: "Please check the highlighted fields.", fieldErrors }, { status: 422 });
   }
-  const { password, existingPassword, photo, flat, whatsapp, smpl1, smpl1Team, confirm, ...profile } = parsed.data;
+  const { password, existingPassword, photo, flat, smpl1, smpl1Team, confirm, ...profile } = parsed.data;
   void confirm;
 
   const auction = await getAuction(id);
@@ -57,7 +57,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const details = {
     ...profile,
     flat,
-    whatsapp,
     smpl1Team: smpl1 ? smpl1Team : undefined,
   };
   const record = existing
@@ -77,7 +76,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     playerType: record.playerType,
     age: record.age,
     flat,
-    whatsapp,
     smpl1Team: details.smpl1Team,
     photoUrl,
   });

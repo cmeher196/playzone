@@ -359,7 +359,6 @@ export const MAX_PHOTO_CHARS = 250_000;
 export const auctionRegistrationSchema = registrationSchema
   .extend({
     flat: z.string().trim().min(1, "Enter your flat / apartment number").max(20, "Flat number is too long"),
-    whatsapp: mobileField,
     photo: z
       .string({ error: "Upload your profile photo" })
       .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, "Upload your profile photo (JPG or PNG)")

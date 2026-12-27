@@ -6,7 +6,7 @@ import type { AuctionView } from "@/lib/auctions";
 import type { PlayerStats } from "@/lib/stats";
 import { ghost, money } from "./shared";
 import { PlayerEditor } from "./PlayerEditor";
-import { PlayerPhoto } from "./PlayersView";
+import { PlayerPhoto } from "../PlayerPhoto";
 import { PlayerStatsRow } from "./PlayerStats";
 import { useAuction } from "./useAuction";
 
@@ -26,7 +26,6 @@ export function PlayerProfile({ initial, playerId, canControl, stats }: { initia
     ["Sold to", team ? `${team.name} for ${money(player.soldPrice ?? 0)}${player.soldViaRtm ? " (RTM)" : ""}` : undefined],
     ["Released by", player.previousTeamName ? `${player.previousTeamName} (${money(player.previousPrice ?? 0)})` : undefined],
     ["Mobile", canControl ? player.mobile : undefined],
-    ["WhatsApp", canControl ? player.whatsapp : undefined],
     ["Flat / apartment", canControl ? player.flat : undefined],
   ];
 

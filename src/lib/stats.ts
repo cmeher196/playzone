@@ -1,3 +1,4 @@
+import { playerPhotoUrl } from "./photo-url";
 import { listTournaments, type Match } from "./tournaments";
 import { listPlayers } from "./registrations";
 import { listCompletedStandaloneMatches } from "./live-matches";
@@ -195,6 +196,7 @@ export interface PlayerAggregate {
   battingHand?: string;
   bowlingStyle?: string;
   role?: string;
+  photoUrl?: string;
   stats: PlayerStats;
   points: number;
   ppm: number;
@@ -300,6 +302,7 @@ export async function getLeaderboardData(
       battingHand: p.battingHand,
       bowlingStyle: p.bowlingStyle,
       role: p.role,
+      photoUrl: playerPhotoUrl(p),
       stats: s,
       points,
       ppm: pointsPerMatch(points, s.matches),
