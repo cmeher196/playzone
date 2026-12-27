@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { ImportRow } from "./player-import";
 import type { Smpl1Public } from "./smpl1-stats";
 import {
@@ -134,6 +135,7 @@ const SNAPSHOT_KEYS = [
   "rtm",
   "retentionFrozen",
   "completedAt",
+  "lastResult",
 ] as const;
 
 /** Everything a live action can change, saved before the action so it can be undone. */
@@ -185,6 +187,8 @@ export interface Auction {
   revision?: number;
   createdAt: string;
   completedAt?: string;
+  /** How the player brought in last ended, shown on the main screen until the next player is drawn. */
+  lastResult?: { playerId: string; name: string; result: "sold" | "unsold"; teamName?: string; price?: number; viaRtm?: boolean };
 }
 
 async function readAll(): Promise<Auction[]> {
@@ -933,10 +937,17 @@ export type LiveError =
   | "squad-full"
   | "no-bid"
   | "rtm-unavailable"
+  | "bid-placed"
   | "nothing-to-undo";
 
-function nextPending(auction: Auction): AuctionPlayer | undefined {
-  return auction.players.find((player) => player.status === "pending") ?? auction.players.find((player) => player.status === "unsold");
+/**
+ * Draws the next player at random from the bucket: everyone still waiting for a first turn, and once
+ * they are all done, the unsold players for the next round. `randomInt` is cryptographically random.
+ */
+function drawNextPlayer(auction: Auction): AuctionPlayer | undefined {
+  const waiting = auction.players.filter((player) => player.status === "pending");
+  const pool = waiting.length > 0 ? waiting : auction.players.filter((player) => player.status === "unsold");
+  return pool.length > 0 ? pool[randomInt(pool.length)] : undefined;
 }
 
 const teamKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -983,7 +994,7 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
       auction.retentionFrozen = true;
     }
     const hasPending = auction.players.some((player) => player.status === "pending");
-    const next = nextPending(auction);
+    const next = drawNextPlayer(auction);
     if (!next) {
       auction.status = "completed";
       auction.currentPlayerId = undefined;
@@ -997,6 +1008,7 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
     auction.currentPlayerId = next.id;
     auction.currentBid = undefined;
     auction.currentBidTeamId = undefined;
+    auction.lastResult = undefined;
     next.status = "current";
     next.round = auction.round;
   });
@@ -1033,6 +1045,7 @@ function sellTo(auction: Auction, player: AuctionPlayer, team: AuctionTeam, pric
   player.soldToTeamId = team.id;
   player.soldPrice = price;
   player.soldViaRtm = viaRtm || undefined;
+  auction.lastResult = { playerId: player.id, name: player.name, result: "sold", teamName: team.name, price, viaRtm: viaRtm || undefined };
   auction.currentPlayerId = undefined;
   auction.currentBid = undefined;
   auction.currentBidTeamId = undefined;
@@ -1059,8 +1072,11 @@ function closeBidding(auction: Auction, result: "sold" | "unsold"): LiveError | 
     pushUndo(auction, `Sold ${player.name}`);
     sellTo(auction, player, team, price, false);
   } else {
+    // Once a bid is on the table the player has to be sold to the highest bidder (Undo takes the bid back).
+    if (auction.currentBidTeamId) return "bid-placed";
     pushUndo(auction, `Unsold ${player.name}`);
     player.status = "unsold";
+    auction.lastResult = { playerId: player.id, name: player.name, result: "unsold" };
     auction.currentPlayerId = undefined;
     auction.currentBid = undefined;
     auction.currentBidTeamId = undefined;
