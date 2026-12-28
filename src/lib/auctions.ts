@@ -12,6 +12,7 @@ import { findByMobile } from "./registrations";
 import {
   bidBlocker,
   DEFAULT_RULES,
+  isWaiting,
   legacyRules,
   maxRetentionPrice,
   normalizeRules,
@@ -938,15 +939,15 @@ export type LiveError =
   | "no-bid"
   | "rtm-unavailable"
   | "bid-placed"
+  | "round-ended"
   | "nothing-to-undo";
 
 /**
- * Draws the next player at random from the bucket: everyone still waiting for a first turn, and once
- * they are all done, the unsold players for the next round. `randomInt` is cryptographically random.
+ * Draws the next player at random from the bucket: everyone still to play this round. `randomInt` is
+ * cryptographically random.
  */
 function drawNextPlayer(auction: Auction): AuctionPlayer | undefined {
-  const waiting = auction.players.filter((player) => player.status === "pending");
-  const pool = waiting.length > 0 ? waiting : auction.players.filter((player) => player.status === "unsold");
+  const pool = auction.players.filter((player) => isWaiting(player, auction.round));
   return pool.length > 0 ? pool[randomInt(pool.length)] : undefined;
 }
 
@@ -975,8 +976,11 @@ function teamCanPay(auction: Auction, team: AuctionTeam, amount: number): "ok" |
   return blocker === "Squad is full" ? "squad-full" : "cannot-afford";
 }
 
-/** Brings the next player to the block. The first call also starts the auction. */
-export async function startNextPlayer(id: string): Promise<Auction | "not-found" | LiveError> {
+/**
+ * Brings the next player to the block. The first call also starts the auction. When a round is over and
+ * unsold players remain, it only goes on if `newRound` says the organiser chose to continue.
+ */
+export async function startNextPlayer(id: string, options: { newRound?: boolean } = {}): Promise<Auction | "not-found" | LiveError> {
   return updateAuction<LiveError>(id, (auction) => {
     if (auction.rtm) return "rtm-active";
     if (auction.currentPlayerId) return "busy";
@@ -986,14 +990,17 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
       if (teamsPendingRetention(auction).length > 0) return "retention-pending";
       if (auction.players.length < 1) return "need-players";
     }
-    pushUndo(auction, starting ? "Start auction" : "Bring next player");
+    const waiting = auction.players.some((player) => isWaiting(player, auction.round));
+    const roundOver = !starting && !waiting && auction.players.some((player) => player.status === "unsold");
+    if (roundOver && !options.newRound) return "round-ended";
+    pushUndo(auction, starting ? "Start auction" : roundOver ? `Start round ${auction.round + 1}` : "Bring next player");
     for (const player of auction.players) if (player.status !== "sold") linkSmpl1Team(auction, player);
     if (starting && usesRules(auction)) {
       // Teams with no previous squad have nothing to retain: they start with the full purse.
       for (const team of auction.teams) if (team.retention?.status !== "locked") lockTeamInPlace(auction, team);
       auction.retentionFrozen = true;
     }
-    const hasPending = auction.players.some((player) => player.status === "pending");
+    if (roundOver) auction.round += 1;
     const next = drawNextPlayer(auction);
     if (!next) {
       auction.status = "completed";
@@ -1003,7 +1010,6 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
       auction.completedAt = new Date().toISOString();
       return;
     }
-    if (!hasPending && auction.players.some((player) => player.status === "unsold")) auction.round += 1;
     auction.status = "live";
     auction.currentPlayerId = next.id;
     auction.currentBid = undefined;
@@ -1011,6 +1017,18 @@ export async function startNextPlayer(id: string): Promise<Auction | "not-found"
     auction.lastResult = undefined;
     next.status = "current";
     next.round = auction.round;
+  });
+}
+
+/** Ends the auction between players. Anyone still unsold stays unsold. */
+export async function completeAuction(id: string): Promise<Auction | "not-found" | LiveError> {
+  return updateAuction<LiveError>(id, (auction) => {
+    if (auction.status !== "live") return "not-live";
+    if (auction.rtm) return "rtm-active";
+    if (auction.currentPlayerId) return "busy";
+    pushUndo(auction, "Complete auction");
+    auction.status = "completed";
+    auction.completedAt = new Date().toISOString();
   });
 }
 

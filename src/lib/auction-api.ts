@@ -74,6 +74,7 @@ export const ERRORS: Record<string, [number, string]> = {
   "no-bid": [409, "No team has bid on this player yet."],
   "rtm-unavailable": [409, "That RTM isn't available right now."],
   "bid-placed": [409, "A bid is on this player, so he has to be sold to the highest bidder. Use Undo to take the bid back."],
+  "round-ended": [409, "This round is over. Continue to the next round or complete the auction."],
   "nothing-to-undo": [409, "There is nothing to undo."],
 };
 

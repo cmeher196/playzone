@@ -307,3 +307,39 @@ export function summarizeBucket(
   }
   return { count, remaining, totalPrice, byTeam: [...byTeam.values()] };
 }
+
+/**
+ * A player is still to play this round if nobody has brought him in yet (pending), or he went unsold in an
+ * earlier round. `round` on a player is the round he was last on the block in.
+ */
+export function isWaiting(player: { status: string; round: number }, round: number): boolean {
+  return player.status === "pending" || (player.status === "unsold" && player.round < round);
+}
+
+/**
+ * Where the auction stands in its current round. A round is over when nobody is left to play this round but
+ * some players went unsold; the organiser then continues with them or completes the auction.
+ */
+export function roundSummary(auction: { round: number; players: Array<{ status: string; round: number; name: string }> }): {
+  round: number;
+  soldThisRound: number;
+  soldTotal: number;
+  total: number;
+  /** Players still to be drawn in this round. */
+  waiting: number;
+  unsoldNames: string[];
+  over: boolean;
+} {
+  const sold = auction.players.filter((player) => player.status === "sold");
+  const unsold = auction.players.filter((player) => player.status === "unsold");
+  const waiting = auction.players.filter((player) => isWaiting(player, auction.round)).length;
+  return {
+    round: auction.round,
+    soldThisRound: sold.filter((player) => player.round === auction.round).length,
+    soldTotal: sold.length,
+    total: auction.players.length,
+    waiting,
+    unsoldNames: unsold.map((player) => player.name),
+    over: waiting === 0 && unsold.length > 0,
+  };
+}
