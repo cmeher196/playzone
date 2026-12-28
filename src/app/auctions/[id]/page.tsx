@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { getAuction, isAuctionOwner, toAuctionView } from "@/lib/auctions";
+import { getAuction, isAuctionOwner, isPrimaryOrganiser, toAuctionView } from "@/lib/auctions";
 import { isAdmin } from "@/lib/admin";
 import { smpl1ForAuction } from "@/lib/auction-api";
 import { getLeaderboardData } from "@/lib/stats";
@@ -36,6 +36,7 @@ export default async function AuctionPage({ params }: { params: Promise<{ id: st
       <AuctionRoom
         initial={{ ...toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: canControl }), ...(await smpl1ForAuction(auction)) }}
         canControl={canControl}
+        canDelete={isPrimaryOrganiser(auction, { id: user.id, isAdmin: isAdmin(user) })}
         stats={stats}
         profiles={profiles}
         currentUserId={guest ? undefined : user.id}

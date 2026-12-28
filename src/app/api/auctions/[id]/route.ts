@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteAuction, updateAuctionDetails, type AuctionDetails } from "@/lib/auctions";
+import { deleteAuction, isPrimaryOrganiser, updateAuctionDetails, type AuctionDetails } from "@/lib/auctions";
 import { getTournament, canManageTournament } from "@/lib/tournaments";
 import { isAdmin } from "@/lib/admin";
 import { badRequest, loadAuction, smpl1ForAuction, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
@@ -62,6 +62,10 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const id = (await params).id;
   const ctx = await loadAuctionAsOrganiser(id, "delete this auction");
   if (ctx instanceof NextResponse) return ctx;
+  // Co-organisers run the auction but can't delete it.
+  if (!isPrimaryOrganiser(ctx.auction, { id: ctx.user!.id, isAdmin: isAdmin(ctx.user) })) {
+    return NextResponse.json({ error: "Only the auction's creator or an admin can delete it." }, { status: 403 });
+  }
   const result = await deleteAuction(id);
   if (result === "deleted") return NextResponse.json({ deleted: true });
   return respond(result === "live" ? "live" : "not-found", ctx);

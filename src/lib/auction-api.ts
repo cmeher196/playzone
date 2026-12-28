@@ -48,7 +48,7 @@ export const ERRORS: Record<string, [number, string]> = {
   "not-found": [404, "Auction not found."],
   "not-setup": [409, "That can only be done before the auction starts."],
   "already-registered": [409, "That is already in this auction."],
-  retained: [409, "A team has already retained this player."],
+  retained: [409, "A team has already retained this player, so he is not in the auction pool."],
   "registration-closed": [409, "Registration for this auction is closed."],
   invalid: [422, "That request isn't valid."],
   "retention-locked": [409, "That team's retention is locked. Unlock it first."],
@@ -76,6 +76,10 @@ export const ERRORS: Record<string, [number, string]> = {
   "bid-placed": [409, "A bid is on this player, so he has to be sold to the highest bidder. Use Undo to take the bid back."],
   "round-ended": [409, "This round is over. Continue to the next round or complete the auction."],
   "nothing-to-undo": [409, "There is nothing to undo."],
+  owner: [409, "That person is a team owner, so they belong to their team and not to the auction pool."],
+  "in-use": [409, "That player is on the block or already sold. Change a sold player from his team instead."],
+  completed: [409, "The auction is completed."],
+  "retained-fixed": [409, "A retained player can't be moved or removed, but his price can be changed."],
 };
 
 /** Turns the result of an auction action into an HTTP response: the auction as this viewer may see it, or a clear error. */

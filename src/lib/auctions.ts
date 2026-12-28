@@ -9,6 +9,8 @@ import {
   replaceStoredItemAtRevision,
 } from "./mongo";
 import { findByMobile } from "./registrations";
+import { playerPhotoUrl } from "./photo-url";
+import { findTeamMember, teamMembers } from "./auction-members";
 import {
   bidBlocker,
   DEFAULT_RULES,
@@ -42,7 +44,7 @@ export interface AuctionPlayer {
   /** An RTM has already been run on this player, so it can't be run again in a later round. */
   rtmUsed?: boolean;
   /** "released" players came from a team's previous squad; they are the left-out bucket. */
-  source?: "registered" | "released" | "imported";
+  source?: "registered" | "released" | "imported" | "manual";
   previousTeamId?: string;
   /** The team matching the SMPL 1.0 team the player named when registering; it gets the RTM when there is no squad sheet entry. */
   smpl1TeamId?: string;
@@ -66,6 +68,9 @@ export interface AuctionSquadPlayer {
   basePrice?: number;
   category: string;
   retained?: boolean;
+  /** Account id and photo, kept so team screens can show the player without a lookup. */
+  registrationId?: string;
+  photoUrl?: string;
 }
 
 /** A player on a team's squad from the previous auction, with the price he was bought at. */
@@ -94,6 +99,10 @@ export interface AuctionTeam {
   ownerId?: string;
   ownerName?: string;
   ownerMobile?: string;
+  /** The owner's registered details, shown when the owner plays. They carry no base or bid price. */
+  ownerPhotoUrl?: string;
+  ownerRole?: string;
+  ownerAge?: number;
   /** When the owner also plays, the team may have one extra player. */
   ownerPlays?: boolean;
   previousSquad?: PreviousPlayer[];
@@ -148,12 +157,20 @@ export interface AuctionSnapshot {
 
 const UNDO_LIMIT = 25;
 
+export interface CoOrganiser {
+  id: string;
+  name: string;
+  mobile?: string;
+}
+
 export interface Auction {
   id: string;
   name: string;
   sport?: AuctionSport;
   ownerId: string;
   ownerName: string;
+  /** Registered players who run the auction with the organiser: same rights, except managing co-organisers and deleting. */
+  coOrganisers?: CoOrganiser[];
   status: AuctionStatus;
   round: number;
   initialPurse: number;
@@ -395,7 +412,11 @@ export type AuctionMutationResult =
   | "registration-closed"
   | "retention-locked"
   | "too-many"
-  | "duplicate-player";
+  | "duplicate-player"
+  | "owner"
+  | "in-use"
+  | "completed"
+  | "rtm-active";
 
 /** A registered player adds themselves to an auction's player pool. */
 export async function registerPlayerForAuction(
@@ -408,11 +429,19 @@ export async function registerPlayerForAuction(
     if (auction.status !== "setup") return "not-setup";
     if (auction.registrationOpen === false && !options.force) return "registration-closed";
     if (auction.players.some((item) => item.registrationId === player.id)) return "already-registered";
-    // A player a team has already retained isn't part of the pool.
-    const retained = auction.teams.some((team) =>
-      team.players.some((squadPlayer) => squadPlayer.retained && squadPlayer.playerId === player.id),
-    );
-    if (retained) return "retained";
+    // A team's owner or a retained player belongs to that team directly and isn't part of the pool.
+    const member = findTeamMember(auction, { registrationId: player.id, mobile: player.mobile });
+    if (member?.kind === "retained") return "retained";
+    if (member?.kind === "owner") {
+      // Registering is how an owner's own details reach the team: fill them in, but keep him out of the pool.
+      const team = auction.teams.find((item) => item.id === member.teamId)!;
+      team.ownerId = player.id;
+      team.ownerName = player.name;
+      team.ownerPhotoUrl = player.photoUrl;
+      team.ownerRole = player.playerType;
+      team.ownerAge = player.age;
+      return;
+    }
     // A released or manually imported player who registers is the same person, not a second entry.
     const released = player.mobile
       ? auction.players.find((item) => !item.registrationId && item.mobile === player.mobile)
@@ -466,9 +495,13 @@ export function applyPlayerImport(auction: Auction, rows: ImportRow[], accounts:
   for (const row of rows) {
     const account = accounts.get(row.mobile);
     const inPool = auction.players.some((item) => item.mobile === row.mobile || (account && item.registrationId === account.id));
-    const retained = !!account && auction.teams.some((team) => team.players.some((squadPlayer) => squadPlayer.retained && squadPlayer.playerId === account.id));
-    if (inPool || retained) {
-      summary.skipped.push({ name: row.name, mobile: row.mobile, reason: retained ? "retained by a team" : "already in this auction" });
+    const member = findTeamMember(auction, { registrationId: account?.id, mobile: row.mobile });
+    if (inPool || member) {
+      summary.skipped.push({
+        name: row.name,
+        mobile: row.mobile,
+        reason: member ? (member.kind === "owner" ? `owner of ${member.teamName}` : `retained by ${member.teamName}`) : "already in this auction",
+      });
       continue;
     }
     const entry: AuctionPlayer = {
@@ -531,12 +564,38 @@ function applyProfile(auction: Auction, match: (player: AuctionPlayer) => boolea
   return changed;
 }
 
+/** Owners and retained players carry their own copy of the details; keep it in step with the account. */
+function applyProfileToTeams(auction: Auction, registrationId: string, patch: PlayerProfilePatch): boolean {
+  let changed = false;
+  for (const team of auction.teams) {
+    if (team.ownerId === registrationId) {
+      if (patch.name !== undefined) team.ownerName = patch.name;
+      if (patch.photoUrl !== undefined) team.ownerPhotoUrl = patch.photoUrl;
+      if (patch.category !== undefined) team.ownerRole = patch.category;
+      if (patch.age !== undefined) team.ownerAge = patch.age;
+      if (patch.mobile !== undefined) team.ownerMobile = patch.mobile;
+      changed = true;
+    }
+    for (const squadPlayer of team.players) {
+      if (squadPlayer.registrationId !== registrationId && squadPlayer.playerId !== registrationId) continue;
+      if (patch.name !== undefined) squadPlayer.name = patch.name;
+      if (patch.photoUrl !== undefined) squadPlayer.photoUrl = patch.photoUrl;
+      if (patch.category !== undefined && squadPlayer.retained) squadPlayer.category = patch.category;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Pushes an edited registered profile into every auction the player is in, so each screen shows the same details. */
 export async function syncPlayerProfile(registrationId: string, patch: PlayerProfilePatch): Promise<void> {
   for (const auction of await listAuctions()) {
-    if (!auction.players.some((player) => player.registrationId === registrationId)) continue;
+    const inPool = auction.players.some((player) => player.registrationId === registrationId);
+    const inTeam = auction.teams.some((team) => team.ownerId === registrationId || team.players.some((item) => item.registrationId === registrationId || item.playerId === registrationId));
+    if (!inPool && !inTeam) continue;
     await updateAuction(auction.id, (current) => {
       applyProfile(current, (player) => player.registrationId === registrationId, patch);
+      applyProfileToTeams(current, registrationId, patch);
     });
   }
 }
@@ -623,9 +682,33 @@ export async function addAuctionTeam(
   });
 }
 
-async function resolveOwner(mobile: string): Promise<Pick<AuctionTeam, "ownerId" | "ownerName" | "ownerMobile">> {
+async function resolveOwner(mobile: string): Promise<Pick<AuctionTeam, "ownerId" | "ownerName" | "ownerMobile" | "ownerPhotoUrl" | "ownerRole" | "ownerAge">> {
   const user = await findByMobile(mobile);
-  return { ownerId: user?.id, ownerName: user?.name, ownerMobile: mobile };
+  return {
+    ownerId: user?.id,
+    ownerName: user?.name,
+    ownerMobile: mobile,
+    ownerPhotoUrl: user ? playerPhotoUrl(user) : undefined,
+    ownerRole: user?.playerType,
+    ownerAge: user?.age,
+  };
+}
+
+/**
+ * Keeps team owners and retained players out of the pool. Players already sold or on the block stay, since
+ * they are in a team already.
+ */
+function dropMembersFromPool(auction: Auction): void {
+  const members = teamMembers(auction);
+  if (members.length === 0) return;
+  auction.players = auction.players.filter((player) => {
+    if (player.status === "sold" || player.status === "current") return true;
+    return !members.some(
+      (member) =>
+        (!!member.registrationId && member.registrationId === player.registrationId) ||
+        (!!member.mobile && member.mobile === player.mobile),
+    );
+  });
 }
 
 export function isTeamOwner(team: Pick<AuctionTeam, "ownerId" | "ownerMobile">, user: { id: string; mobile?: string }): boolean {
@@ -638,7 +721,7 @@ export async function updateAuctionTeam(
   patch: { name?: string; ownerMobile?: string | null; ownerPlays?: boolean },
 ): Promise<AuctionMutationResult> {
   const owner = patch.ownerMobile ? await resolveOwner(patch.ownerMobile) : undefined;
-  return updateAuction<"not-setup" | "invalid" | "already-registered">(auctionId, (auction) => {
+  return updateAuction<"not-setup" | "invalid" | "already-registered" | "retained" | "owner" | "in-use">(auctionId, (auction) => {
     // The owner can be set or changed at any time, before, during or after the auction; only renaming waits for setup.
     if (patch.name !== undefined && auction.status !== "setup") return "not-setup";
     const team = auction.teams.find((item) => item.id === teamId);
@@ -651,7 +734,19 @@ export async function updateAuctionTeam(
       team.ownerId = undefined;
       team.ownerName = undefined;
       team.ownerMobile = undefined;
-    } else if (owner) Object.assign(team, owner);
+      team.ownerPhotoUrl = undefined;
+      team.ownerRole = undefined;
+      team.ownerAge = undefined;
+    } else if (owner) {
+      // Someone who already belongs to another team (as its owner or a retained player) can't own this one.
+      const elsewhere = findTeamMember({ teams: auction.teams.filter((item) => item.id !== teamId) }, { registrationId: owner.ownerId, mobile: owner.ownerMobile });
+      if (elsewhere) return elsewhere.kind === "owner" ? "owner" : "retained";
+      // Someone already bought for a team can't be an owner; anyone still in the pool leaves it.
+      const entry = auction.players.find((item) => (!!owner.ownerId && item.registrationId === owner.ownerId) || item.mobile === owner.ownerMobile);
+      if (entry && (entry.status === "sold" || entry.status === "current")) return "in-use";
+      Object.assign(team, owner);
+      dropMembersFromPool(auction);
+    }
     if (patch.ownerPlays !== undefined) team.ownerPlays = patch.ownerPlays;
   });
 }
@@ -814,12 +909,16 @@ function lockTeamInPlace(auction: Auction, team: AuctionTeam): void {
   const rules = rulesOf(auction);
   const squad = team.previousSquad ?? [];
   const retained = squad.find((player) => player.id === team.retention?.playerId);
+  let retainedPhoto: string | undefined;
 
   for (const previous of squad) {
     const entry = auction.players.find((player) => samePerson(player, previous) && !player.previousTeamId);
     if (previous === retained) {
       // A retained player isn't up for auction, even if he also registered.
-      if (entry) auction.players = auction.players.filter((player) => player !== entry);
+      if (entry) {
+        retainedPhoto = entry.photoUrl;
+        auction.players = auction.players.filter((player) => player !== entry);
+      }
       continue;
     }
     const info = {
@@ -847,12 +946,14 @@ function lockTeamInPlace(auction: Auction, team: AuctionTeam): void {
   }
 
   team.players = retained
-    ? [{ playerId: retained.registrationId ?? retained.id, name: retained.name, price: retained.price, category: retained.role, retained: true }]
+    ? [{ playerId: retained.registrationId ?? retained.id, name: retained.name, price: retained.price, category: retained.role, retained: true, registrationId: retained.registrationId, photoUrl: retainedPhoto }]
     : [];
   team.purse = team.initialPurse - (retained?.price ?? 0);
   team.rtmTotal = rtmCardsFor(rules, retained ? 1 : 0);
   team.rtmLeft = team.rtmTotal;
   team.retention = { status: "locked", playerId: retained?.id, lockedAt: new Date().toISOString() };
+  // Owners and retained players are on a team, so none of them stays in the pool (this also drops released owners).
+  dropMembersFromPool(auction);
 }
 
 /** Reverses `lockTeamInPlace`: the team gets its squad back and the released players leave the pool. */
@@ -1192,6 +1293,197 @@ export async function rtmDecide(id: string, decision: "match" | "decline"): Prom
   });
 }
 
+// --- Manual changes by the organiser ----------------------------------------
+
+export interface PoolPlayerInput {
+  registrationId?: string;
+  name: string;
+  mobile?: string;
+  category: string;
+  basePrice?: number;
+  age?: number;
+  flat?: string;
+  smpl1Team?: string;
+  photoUrl?: string;
+}
+
+/**
+ * The organiser adds someone to the pool by hand, before or during the auction (anyone still waiting is
+ * drawn like the rest). Owners and retained players can't be added: they belong to their team.
+ */
+export async function addPoolPlayer(auctionId: string, input: PoolPlayerInput): Promise<AuctionMutationResult> {
+  return updateAuction<"already-registered" | "retained" | "owner" | "completed" | "rtm-active">(auctionId, (auction) => {
+    if (auction.status === "completed") return "completed";
+    if (auction.rtm) return "rtm-active";
+    const member = findTeamMember(auction, { registrationId: input.registrationId, mobile: input.mobile });
+    if (member) return member.kind === "owner" ? "owner" : "retained";
+    const duplicate = auction.players.some(
+      (item) => (!!input.registrationId && item.registrationId === input.registrationId) || (!!input.mobile && item.mobile === input.mobile),
+    );
+    if (duplicate) return "already-registered";
+    if (auction.status === "live") pushUndo(auction, `Add ${input.name} to the pool`);
+    const entry: AuctionPlayer = {
+      id: nextAuctionPlayerId(auction),
+      registrationId: input.registrationId,
+      name: input.name,
+      mobile: input.mobile,
+      basePrice: input.basePrice ?? rulesOf(auction).basePrice,
+      category: input.category,
+      status: "pending",
+      round: auction.status === "live" ? auction.round : 1,
+      source: "manual",
+      age: input.age,
+      flat: input.flat,
+      smpl1Team: input.smpl1Team,
+      photoUrl: input.photoUrl,
+    };
+    linkSmpl1Team(auction, entry);
+    auction.players.push(entry);
+  });
+}
+
+/** Takes someone out of the pool. Anyone sold or on the block stays; change a sold player from his team instead. */
+export async function removePoolPlayer(auctionId: string, playerId: string): Promise<AuctionMutationResult> {
+  return updateAuction<"invalid" | "in-use" | "completed" | "rtm-active">(auctionId, (auction) => {
+    if (auction.status === "completed") return "completed";
+    if (auction.rtm) return "rtm-active";
+    const player = auction.players.find((item) => item.id === playerId || (!!item.registrationId && item.registrationId === playerId));
+    if (!player) return "invalid";
+    if (player.status === "current" || player.status === "sold") return "in-use";
+    if (auction.status === "live") pushUndo(auction, `Remove ${player.name} from the pool`);
+    auction.players = auction.players.filter((item) => item !== player);
+  });
+}
+
+/** Changes the base price of someone still waiting (or unsold). */
+export async function setPoolBasePrice(auctionId: string, playerId: string, basePrice: number): Promise<AuctionMutationResult> {
+  return updateAuction<"invalid" | "in-use" | "completed" | "rtm-active">(auctionId, (auction) => {
+    if (auction.status === "completed") return "completed";
+    if (auction.rtm) return "rtm-active";
+    const player = auction.players.find((item) => item.id === playerId);
+    if (!player) return "invalid";
+    if (player.status === "current" || player.status === "sold") return "in-use";
+    if (auction.status === "live") pushUndo(auction, `Change ${player.name}'s base price`);
+    player.basePrice = basePrice;
+  });
+}
+
+export type SquadAction =
+  | { type: "price"; teamId: string; playerId: string; price: number }
+  | { type: "move"; teamId: string; playerId: string; toTeamId: string; price?: number }
+  | { type: "remove"; teamId: string; playerId: string; to: "pool" | "unsold" }
+  | { type: "add"; teamId: string; poolId: string; price: number };
+
+/** The pool entry behind a squad player who was bought in this auction. */
+function boughtEntry(auction: Auction, team: AuctionTeam, squadPlayerId: string): AuctionPlayer | undefined {
+  return auction.players.find(
+    (item) => (item.registrationId ?? item.id) === squadPlayerId && item.status === "sold" && item.soldToTeamId === team.id,
+  );
+}
+
+/**
+ * The organiser corrects teams while the auction is on or after it ended: change what a team paid, move a
+ * player to another team, send him back to the pool, or put someone straight into a team. Purses follow
+ * the prices. These are the organiser's overrides, so only the hard limits apply (a purse can't go negative
+ * and a squad can't go over its size), not the bidding reserve. Each change can be undone.
+ */
+export async function adjustSquad(auctionId: string, action: SquadAction): Promise<Auction | "not-found" | LiveError | "retained-fixed"> {
+  return updateAuction<LiveError | "retained-fixed">(auctionId, (auction) => {
+    if (auction.status === "setup") return "not-live";
+    if (auction.rtm) return "rtm-active";
+    const rules = rulesOf(auction);
+    const team = auction.teams.find((item) => item.id === action.teamId);
+    if (!team) return "invalid";
+    const validPrice = (value: number) => Number.isInteger(value) && value >= 0;
+
+    if (action.type === "add") {
+      const player = auction.players.find((item) => item.id === action.poolId);
+      if (!player || (player.status !== "pending" && player.status !== "unsold") || !validPrice(action.price)) return "invalid";
+      if (team.players.length >= squadLimit(rules, team.ownerPlays)) return "squad-full";
+      if (action.price > team.purse) return "cannot-afford";
+      pushUndo(auction, `Add ${player.name} to ${team.name}`);
+      team.purse -= action.price;
+      team.players.push({ playerId: player.registrationId ?? player.id, name: player.name, price: action.price, basePrice: player.basePrice, category: player.category });
+      player.status = "sold";
+      player.soldToTeamId = team.id;
+      player.soldPrice = action.price;
+      player.soldViaRtm = undefined;
+      return;
+    }
+
+    const index = team.players.findIndex((item) => item.playerId === action.playerId);
+    if (index < 0) return "invalid";
+    const squadPlayer = team.players[index];
+    const entry = boughtEntry(auction, team, squadPlayer.playerId);
+
+    if (action.type === "price") {
+      if (!validPrice(action.price)) return "invalid";
+      if (action.price - squadPlayer.price > team.purse) return "cannot-afford";
+      pushUndo(auction, `Change ${squadPlayer.name}'s price`);
+      team.purse += squadPlayer.price - action.price;
+      squadPlayer.price = action.price;
+      if (entry) entry.soldPrice = action.price;
+      return;
+    }
+
+    // Moving or removing changes who the player belongs to, so a retained player (whose price is the retention) stays put.
+    if (squadPlayer.retained) return "retained-fixed";
+
+    if (action.type === "move") {
+      const target = auction.teams.find((item) => item.id === action.toTeamId);
+      if (!target || target.id === team.id) return "invalid";
+      const price = action.price ?? squadPlayer.price;
+      if (!validPrice(price)) return "invalid";
+      if (target.players.length >= squadLimit(rules, target.ownerPlays)) return "squad-full";
+      if (price > target.purse) return "cannot-afford";
+      pushUndo(auction, `Move ${squadPlayer.name} to ${target.name}`);
+      team.players.splice(index, 1);
+      team.purse += squadPlayer.price;
+      target.purse -= price;
+      target.players.push({ ...squadPlayer, price });
+      if (entry) {
+        entry.soldToTeamId = target.id;
+        entry.soldPrice = price;
+      }
+      return;
+    }
+
+    // remove: refund the team and put the player back in the pool (waiting) or mark him unsold.
+    pushUndo(auction, `Remove ${squadPlayer.name} from ${team.name}`);
+    team.players.splice(index, 1);
+    team.purse += squadPlayer.price;
+    if (entry) {
+      entry.status = action.to === "unsold" ? "unsold" : "pending";
+      entry.soldToTeamId = undefined;
+      entry.soldPrice = undefined;
+      entry.soldViaRtm = undefined;
+      // Anyone back in the bucket has to be drawn again, so he counts as waiting for the current round.
+      if (action.to === "pool") entry.round = auction.round;
+    }
+  });
+}
+
+// --- Co-organisers ----------------------------------------------------------
+
+/** The creator or an admin adds a registered player as a co-organiser. */
+export async function addCoOrganiser(auctionId: string, person: CoOrganiser): Promise<AuctionMutationResult> {
+  return updateAuction<"already-registered" | "invalid">(auctionId, (auction) => {
+    if (person.id === auction.ownerId) return "invalid";
+    const list = auction.coOrganisers ?? [];
+    if (list.some((item) => item.id === person.id)) return "already-registered";
+    if (list.length >= 10) return "invalid";
+    auction.coOrganisers = [...list, { id: person.id, name: person.name, mobile: person.mobile }];
+  });
+}
+
+export async function removeCoOrganiser(auctionId: string, personId: string): Promise<AuctionMutationResult> {
+  return updateAuction<"invalid">(auctionId, (auction) => {
+    const list = auction.coOrganisers ?? [];
+    if (!list.some((item) => item.id === personId)) return "invalid";
+    auction.coOrganisers = list.filter((item) => item.id !== personId);
+  });
+}
+
 // --- Undo -------------------------------------------------------------------
 
 /** Takes back the last live action: a bid, a sale, an RTM step, or bringing a player in. */
@@ -1210,7 +1502,13 @@ export async function undoLast(id: string): Promise<Auction | "not-found" | Live
 // What clients see
 // ---------------------------------------------------------------------------
 
-export function isAuctionOwner(auction: Pick<Auction, "ownerId">, user: { id: string; isAdmin: boolean }): boolean {
+/** Organiser rights: the admin, the auction's creator, or a co-organiser they added. */
+export function isAuctionOwner(auction: Pick<Auction, "ownerId" | "coOrganisers">, user: { id: string; isAdmin: boolean }): boolean {
+  return user.isAdmin || auction.ownerId === user.id || !!auction.coOrganisers?.some((item) => item.id === user.id);
+}
+
+/** Only the creator (or an admin) can add or remove co-organisers and delete the auction. */
+export function isPrimaryOrganiser(auction: Pick<Auction, "ownerId">, user: { id: string; isAdmin: boolean }): boolean {
   return user.isAdmin || auction.ownerId === user.id;
 }
 
@@ -1241,7 +1539,8 @@ export function toAuctionView(
   const teams = auction.teams.map((team) => {
     const draft = team.retention?.status !== "locked";
     const visible = viewer?.isOrganiser || (viewer && isTeamOwner(team, viewer));
-    return draft && !visible ? { ...team, retention: { status: "draft" as const } } : team;
+    const shown = visible ? team : { ...team, ownerMobile: undefined };
+    return draft && !visible ? { ...shown, retention: { status: "draft" as const } } : shown;
   });
   // Contact details are for the organiser only; everyone else gets a read-only view without them.
   const open = !!viewer?.isOrganiser;
@@ -1254,6 +1553,7 @@ export function toAuctionView(
       });
   return {
     ...rest,
+    coOrganisers: rest.coOrganisers?.map((item) => (open ? item : { ...item, mobile: undefined })),
     players,
     teams: open
       ? teams

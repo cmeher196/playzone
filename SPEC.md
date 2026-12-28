@@ -377,6 +377,14 @@ An auction contains registered teams, a purse for every team, a player pool, an 
 - Complete the auction when no pending or unsold players remain.
 
 All authenticated users can view the live board. The board shows team purse balances, spend, bought squads, player status, and the current bid. All purse, bid, and sold-price values are displayed in Indian rupees, not crores. Auction mutations are server-authorized and persisted through the existing JSON/Mongo storage adapter.
+### Owners, retained players, live edits and co-organisers
+
+- A team owner or a retained player belongs to that team directly and is never in the auction pool: registration, sheet import and manual add all refuse them (an owner who registers just gets his details attached to the team). The Players page lists them as "Owner" / "Retained" with their team.
+- An owner who plays shows in the team's squad with photo and role, marked OWNER, with no base or bid price, and is not counted in the nine auction players.
+- The organiser can add (a registered player found by name or mobile, or a name typed in), remove and re-price pool players before and during the auction.
+- The organiser can correct teams during or after the auction (`POST /api/auctions/[id]/adjust`): change a price, move a player to another team, send him back to the pool or mark him unsold, or put a pool player straight into a team. Purses follow the prices, squad size and purse limits still apply, a retained player can only have his price changed, and every change can be undone.
+- The creator or an admin can add co-organisers (registered players, by name or mobile) on the Edit page. A co-organiser has organiser rights but cannot manage co-organisers or delete the auction.
+
 
 ## 11. Badminton
 

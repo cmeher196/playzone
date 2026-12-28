@@ -28,7 +28,10 @@ export function PlayerEditor({
     flat: player.flat ?? "",
     age: player.age ? String(player.age) : "",
     playerType: player.category,
+    basePrice: String(player.basePrice),
   });
+  // The base price can change until the player is bought or on the block.
+  const priceEditable = player.status === "pending" || player.status === "unsold";
   const [photo, setPhoto] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +47,7 @@ export function PlayerEditor({
     if (values.flat) body.flat = values.flat;
     if (values.age) body.age = Number(values.age);
     if (photo) body.photo = photo;
+    if (priceEditable && /^\d+$/.test(values.basePrice) && Number(values.basePrice) !== player.basePrice) body.basePrice = Number(values.basePrice);
     try {
       const response = await fetch(`/api/auctions/${auctionId}/players/${player.id}`, {
         method: "PATCH",
@@ -93,6 +97,7 @@ export function PlayerEditor({
           {input("mobile", "Mobile number", { inputMode: "numeric", maxLength: 10 })}
           {input("flat", "Flat / apartment number")}
           {input("age", "Age", { inputMode: "numeric", type: "number", min: 8, max: 70 })}
+          {priceEditable && input("basePrice", "Base price (₹)", { inputMode: "numeric" })}
           <div>
             <label className={label}>Playing role</label>
             <select value={values.playerType} onChange={(event) => set("playerType", event.target.value)} className={`${field} w-full`}>

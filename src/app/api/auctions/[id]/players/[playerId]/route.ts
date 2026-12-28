@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getAuction, toAuctionView } from "@/lib/auctions";
-import { badRequest, loadAuctionAsOrganiser, readJson, viewerOf } from "@/lib/auction-api";
+import { getAuction, setPoolBasePrice, toAuctionView } from "@/lib/auctions";
+import { badRequest, loadAuctionAsOrganiser, readJson, respond, viewerOf } from "@/lib/auction-api";
 import { editAuctionPlayer, playerEditSchema } from "@/lib/player-profile";
 
 export const runtime = "nodejs";
@@ -12,7 +12,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (ctx instanceof NextResponse) return ctx;
   const body = await readJson<Record<string, unknown>>(request);
   if (!body || typeof body !== "object") return badRequest();
-  const parsed = playerEditSchema.safeParse(body);
+  // The base price is an auction setting, not part of the player's profile.
+  if (body.basePrice !== undefined) {
+    const price = body.basePrice;
+    if (typeof price !== "number" || !Number.isInteger(price) || price < 0 || price > 10_000_000) {
+      return NextResponse.json({ error: "Base price must be a whole number of rupees." }, { status: 422 });
+    }
+    const priced = await setPoolBasePrice(id, playerId, price);
+    if (typeof priced === "string") return respond(priced, ctx);
+  }
+  const { basePrice: _basePrice, ...profile } = body;
+  void _basePrice;
+  const parsed = playerEditSchema.safeParse(profile);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
     for (const issue of parsed.error.issues) fieldErrors[issue.path.join(".")] ??= issue.message;
