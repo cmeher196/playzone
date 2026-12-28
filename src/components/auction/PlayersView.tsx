@@ -5,16 +5,20 @@ import { useState } from "react";
 import Link from "next/link";
 import type { AuctionView } from "@/lib/auctions";
 import type { PlayerStats } from "@/lib/stats";
-import { field, ghost, money } from "./shared";
+import { field, ghost, money, primary } from "./shared";
 import { PlayerEditor } from "./PlayerEditor";
 import { PlayerStatsRow } from "./PlayerStats";
 import { useAuction } from "./useAuction";
+import { useAuctionCall } from "./useAuctionCall";
+import { AddPoolPlayer } from "./AddPoolPlayer";
+import { teamMembers } from "@/lib/auction-members";
 
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "pending", label: "Pending" },
   { key: "sold", label: "Sold" },
   { key: "unsold", label: "Unsold" },
+  { key: "members", label: "Owners & retained" },
 ] as const;
 
 const ROLE_ICONS: Record<string, string> = { Batsman: "🏏", Bowler: "🎯", "All-Rounder": "⭐", "Wicket-Keeper": "🧤" };
@@ -35,14 +39,20 @@ export function PlayersView({
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const { call, busy, error } = useAuctionCall(auction.id, setAuction);
+  const members = teamMembers(auction);
   const teamName = (id?: string) => auction.teams.find((team) => team.id === id)?.name ?? "";
   const counts = {
-    all: auction.players.length,
+    all: auction.players.length + members.length,
+    members: members.length,
     pending: auction.players.filter((player) => player.status === "pending" || player.status === "current").length,
     sold: auction.players.filter((player) => player.status === "sold").length,
     unsold: auction.players.filter((player) => player.status === "unsold").length,
   };
-  const shown = auction.players.filter((player) => {
+  const matches = (name: string) => !query.trim() || name.toLowerCase().includes(query.trim().toLowerCase());
+  const shownMembers = filter === "all" || filter === "members" ? members.filter((member) => matches(member.name)) : [];
+  const shown = (filter === "members" ? [] : auction.players).filter((player) => {
     if (filter === "pending" ? !(player.status === "pending" || player.status === "current") : filter !== "all" && player.status !== filter) return false;
     return !query.trim() || player.name.toLowerCase().includes(query.trim().toLowerCase());
   });
@@ -54,12 +64,17 @@ export function PlayersView({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Players</h1>
           <p className="mt-1 text-sm text-white/50">
-            {counts.all} registered for {auction.name}
+            {auction.players.length} in the auction pool{members.length > 0 ? `, ${members.length} owners and retained players in their teams` : ""} · {auction.name}
             {!canControl && " · view only"}
           </p>
         </div>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search players" className={`${field} w-full sm:w-64`} />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search players" className={`${field} w-full sm:w-64`} />
+          {canControl && auction.status !== "completed" && <button onClick={() => setAdding(!adding)} className={primary}>＋ Add player</button>}
+        </div>
       </div>
+      {canControl && adding && <AddPoolPlayer auction={auction} busy={busy} call={call} onClose={() => setAdding(false)} />}
+      {error && <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((item) => (
           <button
@@ -72,11 +87,43 @@ export function PlayersView({
         ))}
       </div>
 
-      {shown.length === 0 ? (
+      {shownMembers.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="member-cards">
+          {shownMembers.map((member) => {
+            const href = member.registrationId ? `/players/${member.registrationId}` : undefined;
+            const photo = <PlayerPhoto url={member.photoUrl} name={member.name} className="h-24 w-24 rounded-xl" />;
+            return (
+              <article key={member.key} className="flex gap-3 rounded-2xl border border-sky-300/25 bg-sky-400/[0.05] p-3" data-testid="member-card">
+                <div className="shrink-0">{href ? <Link href={href} aria-label={`Open ${member.name}`}>{photo}</Link> : photo}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span title={member.name} className="truncate font-semibold">{member.name}</span>
+                    <span className="shrink-0 rounded-full bg-sky-400/15 px-2.5 py-0.5 text-xs font-semibold text-sky-200">
+                      {member.kind === "owner" ? "Owner" : "Retained"}
+                    </span>
+                  </div>
+                  {member.category && <p className="mt-0.5 text-sm text-white/60">{ROLE_ICONS[member.category] ?? "🏏"} {member.category}</p>}
+                  <p className="mt-1 text-xs text-sky-200/90">
+                    {member.kind === "owner" ? `Owner of ${member.teamName}` : `Retained by ${member.teamName}`}
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/40">
+                    {member.kind === "owner"
+                      ? member.playing ? "Plays for the team · no base or bid price" : "Not playing"
+                      : `Retention price ${money(member.price ?? 0)} · not in the auction`}
+                    {member.age ? ` · Age ${member.age}` : ""}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {shown.length === 0 && shownMembers.length === 0 ? (
         <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center text-sm text-white/40">
           {counts.all === 0 ? "No one has registered yet." : "No players match."}
         </p>
-      ) : (
+      ) : shown.length === 0 ? null : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((player) => {
             const href = `/auctions/${auction.id}/players/${player.id}`;
@@ -112,7 +159,16 @@ export function PlayersView({
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/40">
                     {player.mobile && <span>📱 {player.mobile}</span>}
                     {player.flat && <span>🏠 {player.flat}</span>}
-                    <button onClick={() => setEditingId(player.id)} className={`${ghost} ml-auto px-3 py-1.5 text-xs`}>✎ Edit</button>
+                    {(player.status === "pending" || player.status === "unsold") && auction.status !== "completed" && (
+                      <button
+                        disabled={busy}
+                        onClick={() => { if (window.confirm(`Remove ${player.name} from the auction pool?`)) void call("players", { playerId: player.id }, "DELETE"); }}
+                        className="ml-auto rounded-xl border border-rose-400/30 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/10"
+                      >
+                        ✕ Remove
+                      </button>
+                    )}
+                    <button onClick={() => setEditingId(player.id)} className={`${ghost} px-3 py-1.5 text-xs ${player.status === "pending" || player.status === "unsold" ? "" : "ml-auto"}`}>✎ Edit</button>
                   </div>
                 )}
               </article>

@@ -4,28 +4,16 @@ import { useState } from "react";
 import type { AuctionView } from "@/lib/auctions";
 import { TeamCards } from "./Boards";
 import { OwnerControls } from "./OwnerControls";
+import { AddToTeam, SquadEditDialog } from "./SquadEditor";
 import { useAuction } from "./useAuction";
+import { useAuctionCall } from "./useAuctionCall";
 
 /** The teams in this auction with their squads: base price and bid price for every player. */
 export function TeamsView({ initial, canControl }: { initial: AuctionView; canControl: boolean }) {
   const [auction, setAuction] = useAuction(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function patchTeam(body: { teamId: string; ownerMobile?: string | null; ownerPlays?: boolean }) {
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/auctions/${auction.id}/teams`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = (await response.json().catch(() => ({}))) as { auction?: AuctionView; error?: string };
-      if (response.ok && data.auction) setAuction(data.auction);
-      else setError(data.error ?? "Could not save the owner.");
-    } catch {
-      setError("Network error. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { call, busy, error } = useAuctionCall(auction.id, setAuction);
+  const [editing, setEditing] = useState<{ teamId: string; playerId: string } | null>(null);
+  const isSetup = auction.status === "setup";
 
   return (
     <div className="space-y-4">
@@ -34,7 +22,26 @@ export function TeamsView({ initial, canControl }: { initial: AuctionView; canCo
         <p className="mt-1 text-sm text-white/50">{auction.teams.length} teams in {auction.name}</p>
       </div>
       {error && <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-      <TeamCards auction={auction} detailed ownerControls={canControl ? (team) => <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={patchTeam} /> : undefined} />
+      <TeamCards
+        auction={auction}
+        detailed
+        ownerControls={
+          canControl
+            ? (team) => (
+                <>
+                  <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} />
+                  {!isSetup && <AddToTeam auction={auction} team={team} busy={busy} call={call} />}
+                </>
+              )
+            : undefined
+        }
+        onEditPlayer={canControl && !isSetup ? (team, player) => setEditing({ teamId: team.id, playerId: player.playerId }) : undefined}
+      />
+      {editing && (() => {
+        const team = auction.teams.find((item) => item.id === editing.teamId);
+        const player = team?.players.find((item) => item.playerId === editing.playerId);
+        return team && player ? <SquadEditDialog key={`${team.id}-${player.playerId}-${player.price}`} auction={auction} team={team} player={player} busy={busy} call={call} onClose={() => setEditing(null)} /> : null;
+      })()}
     </div>
   );
 }

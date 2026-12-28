@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AUCTION_RULE_NOTES, MATCH_RULES, RULE_FIELDS } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import { BucketCard, TeamCards } from "@/components/auction/Boards";
+import { AddToTeam, SquadEditDialog } from "@/components/auction/SquadEditor";
 import { OwnerControls } from "@/components/auction/OwnerControls";
 import { ShareCard } from "@/components/auction/ShareCard";
 import { useAuction } from "@/components/auction/useAuction";
@@ -23,6 +24,7 @@ export function AuctionRoom({
   stats,
   profiles,
   canControl,
+  canDelete = canControl,
   currentUserId,
   currentUserMobile,
   eligibleTeams,
@@ -34,6 +36,8 @@ export function AuctionRoom({
   profiles: Record<string, { battingHand?: string; bowlingStyle?: string }>;
   /** The organiser or an admin. */
   canControl: boolean;
+  /** The creator or an admin; co-organisers can run the auction but not delete it. */
+  canDelete?: boolean;
   /** The logged-in player's own registration id — undefined for guests. */
   currentUserId?: string;
   currentUserMobile?: string;
@@ -46,6 +50,7 @@ export function AuctionRoom({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState<{ teamId: string; playerId: string } | null>(null);
   const isSetup = auction.status === "setup";
   const current = auction.players.find((player) => player.id === auction.currentPlayerId);
   const pending = auction.players.filter((player) => player.status === "pending").length;
@@ -146,7 +151,7 @@ export function AuctionRoom({
               </button>
             )}
             <Link href={`/auctions/${auction.id}/edit`} className={ghost}>✎ Edit</Link>
-            {auction.status !== "live" &&
+            {canDelete && auction.status !== "live" &&
               (confirmDelete ? (
                 <span className="flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-sm text-rose-100">
                   Delete this auction for good?
@@ -208,8 +213,23 @@ export function AuctionRoom({
       <BucketCard auction={auction} />
       <TeamCards
         auction={auction}
-        ownerControls={canControl && !isSetup ? (team) => <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} /> : undefined}
+        ownerControls={
+          canControl && !isSetup
+            ? (team) => (
+                <>
+                  <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} />
+                  <AddToTeam auction={auction} team={team} busy={busy} call={call} />
+                </>
+              )
+            : undefined
+        }
+        onEditPlayer={canControl && !isSetup ? (team, player) => setEditing({ teamId: team.id, playerId: player.playerId }) : undefined}
       />
+      {editing && (() => {
+        const team = auction.teams.find((item) => item.id === editing.teamId);
+        const player = team?.players.find((item) => item.playerId === editing.playerId);
+        return team && player ? <SquadEditDialog key={`${team.id}-${player.playerId}-${player.price}`} auction={auction} team={team} player={player} busy={busy} call={call} onClose={() => setEditing(null)} /> : null;
+      })()}
       <p className="text-xs text-white/35">Organizer: {auction.ownerName}. The board refreshes automatically for viewers.</p>
     </div>
   );

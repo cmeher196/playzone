@@ -1,10 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { getAuction, isAuctionOwner, toAuctionView } from "@/lib/auctions";
+import { getAuction, isAuctionOwner, isPrimaryOrganiser, toAuctionView } from "@/lib/auctions";
 import { isAdmin } from "@/lib/admin";
 import { listTournaments } from "@/lib/tournaments";
 import { DashboardShell } from "@/components/DashboardShell";
 import { AuctionCreateForm } from "@/components/AuctionCreateForm";
+import { CoOrganisers } from "@/components/auction/CoOrganisers";
 import { BackButton } from "@/components/BackButton";
 
 export default async function EditAuctionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,6 +28,10 @@ export default async function EditAuctionPage({ params }: { params: Promise<{ id
       <AuctionCreateForm
         tournaments={tournaments.map((tournament) => ({ id: tournament.id, name: tournament.name }))}
         auction={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: true })}
+      />
+      <CoOrganisers
+        initial={toAuctionView(auction, { id: user.id, mobile: user.mobile, isOrganiser: true })}
+        canManage={isPrimaryOrganiser(auction, { id: user.id, isAdmin: admin })}
       />
     </DashboardShell>
   );

@@ -2,6 +2,7 @@
 
 import { maxAffordableBid, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
+import { PlayerPhoto } from "../PlayerPhoto";
 import { money } from "./shared";
 
 /** Players released by their teams: how many, and what they were bought for. */
@@ -44,12 +45,22 @@ export function BucketCard({ auction }: { auction: AuctionView }) {
 type TeamView = AuctionView["teams"][number];
 
 /** A team's players with the base price and what the team paid (the bid), plus the player being bid on right now. */
-export function SquadList({ team, auction }: { team: TeamView; auction: AuctionView }) {
+export function SquadList({
+  team,
+  auction,
+  onEditPlayer,
+}: {
+  team: TeamView;
+  auction: AuctionView;
+  /** Organiser only: shows an edit button on every player. */
+  onEditPlayer?: (player: TeamView["players"][number]) => void;
+}) {
   const bidding = auction.currentPlayerId && auction.currentBidTeamId === team.id
     ? auction.players.find((player) => player.id === auction.currentPlayerId)
     : undefined;
   const poolPlayer = (playerId: string) => auction.players.find((player) => (player.registrationId ?? player.id) === playerId);
-  if (team.players.length === 0 && !bidding) return <p className="text-sm text-white/30">No players yet</p>;
+  const ownerPlaying = !!team.ownerPlays && !!(team.ownerName || team.ownerId);
+  if (team.players.length === 0 && !bidding && !ownerPlaying) return <p className="text-sm text-white/30">No players yet</p>;
   return (
     <div className="text-sm">
       <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 border-b border-white/10 pb-1 text-[11px] uppercase tracking-wide text-white/40">
@@ -57,12 +68,29 @@ export function SquadList({ team, auction }: { team: TeamView; auction: AuctionV
         <span className="w-20 text-right">Base</span>
         <span className="w-24 text-right">Bid price</span>
       </div>
+      {ownerPlaying && (
+        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-b border-white/5 py-1.5 text-white/80" data-testid="owner-row">
+          <span className="flex min-w-0 items-center gap-2">
+            <PlayerPhoto url={team.ownerPhotoUrl} name={team.ownerName ?? "Owner"} className="h-7 w-7 shrink-0 rounded-full" />
+            <span className="min-w-0">
+              <span className="block truncate">{team.ownerName}</span>
+              {team.ownerRole && <span className="block text-[10px] text-white/40">{team.ownerRole}</span>}
+            </span>
+            <span className="rounded bg-sky-400/15 px-1.5 text-[10px] font-semibold text-sky-200">OWNER</span>
+          </span>
+          <span className="w-20 text-right text-white/30">—</span>
+          <span className="w-24 text-right text-white/30">—</span>
+        </div>
+      )}
       {team.players.map((player) => {
         const pool = poolPlayer(player.playerId);
         const base = player.basePrice ?? (player.retained ? undefined : pool?.basePrice);
         return (
           <div key={player.playerId} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-b border-white/5 py-1.5 text-white/80">
             <span className="min-w-0">
+              {onEditPlayer && (
+                <button onClick={() => onEditPlayer(player)} className="mr-1.5 text-xs text-white/40 hover:text-emerald-300" title={`Edit ${player.name}`} aria-label={`Edit ${player.name}`}>✎</button>
+              )}
               {player.name}
               {player.retained && <span className="ml-1.5 rounded bg-emerald-400/15 px-1.5 text-[10px] font-semibold text-emerald-200">RETAINED</span>}
               {pool?.soldViaRtm && <span className="ml-1.5 rounded bg-amber-400/15 px-1.5 text-[10px] font-semibold text-amber-200">RTM</span>}
@@ -89,11 +117,14 @@ export function TeamCards({
   auction,
   detailed = false,
   ownerControls,
+  onEditPlayer,
 }: {
   auction: AuctionView;
   detailed?: boolean;
   /** Organiser only: renders the owner editor under each team. */
   ownerControls?: (team: TeamView) => React.ReactNode;
+  /** Organiser only: edit a player of a team (price, move, remove). */
+  onEditPlayer?: (team: TeamView, player: TeamView["players"][number]) => void;
 }) {
   const { rules } = auction;
   const live = auction.status !== "setup";
@@ -142,7 +173,7 @@ export function TeamCards({
                 </div>
               )}
               <div className="mt-3">
-                <SquadList team={team} auction={auction} />
+                <SquadList team={team} auction={auction} onEditPlayer={onEditPlayer ? (player) => onEditPlayer(team, player) : undefined} />
               </div>
               {ownerControls?.(team)}
             </div>
