@@ -112,7 +112,7 @@ export function LoginForm({ redirectTo = "/matches" }: { redirectTo?: string }) 
     }
   }
 
-  async function handleGuestLogin() {
+  async function handleGuestLogin(destination = "/matches") {
     setBusy(true);
     setError(null);
     try {
@@ -121,7 +121,7 @@ export function LoginForm({ redirectTo = "/matches" }: { redirectTo?: string }) 
         setError("Guest access is temporarily unavailable.");
         return;
       }
-      router.push("/matches");
+      router.push(destination);
       router.refresh();
     } catch {
       setError("Network error. Please try again.");
@@ -250,11 +250,20 @@ export function LoginForm({ redirectTo = "/matches" }: { redirectTo?: string }) 
       </div>
       <button
         type="button"
-        onClick={handleGuestLogin}
+        onClick={() => void handleGuestLogin()}
         disabled={busy}
         className="w-full rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold text-white/80 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
       >
         Continue as guest
+      </button>
+      <button
+        type="button"
+        onClick={() => void handleGuestLogin("/auctions/live")}
+        disabled={busy}
+        data-testid="guest-watch-auction"
+        className="w-full rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-6 py-3 text-base font-semibold text-emerald-200 transition hover:bg-emerald-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        🔴 Watch the live auction
       </button>
       <button
         type="button"

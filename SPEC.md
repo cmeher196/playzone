@@ -46,6 +46,7 @@ Guest restrictions:
 - Cannot create tournaments or tournament-backed matches.
 - Clicking any dashboard navigation item or changing sport sends the guest to the login landing page and preserves the requested destination.
 - Choosing `Continue as guest` from that login landing page always returns to `/matches`; it never grants guest access to the requested protected destination.
+- Exception, the live auction: guests can watch an auction read-only. The login page has a `Watch the live auction` button, the guest landing page (`/matches`) shows a `Watch live` banner, and the menu has a `Live Auction` item. They open `/auctions/live`, which goes straight to the live auction (a list when several are live, a notice when none is). Inside an auction the guest can move between its Auction, Teams and Players pages. Guests cannot bid, sell, import, edit, or see players' contact details.
 - Guest write permissions should be reviewed for every future write endpoint. The session exists for exploration, but it is not a registered player account.
 
 ### 3.2 Player
