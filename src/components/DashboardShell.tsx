@@ -13,7 +13,8 @@ const CRICKET_NAV = [
   { href: "/players", label: "Players", icon: "👥" },
   { href: "/teams", label: "Teams", icon: "🛡️" },
   { href: "/matches", label: "Matches", icon: "🏏" },
-  { href: "/auctions", label: "Auctions", icon: "🔨" },
+  { href: "/auctions/live", label: "Live Auction", icon: "🔴", exact: true },
+  { href: "/auctions", label: "Auctions", icon: "🔨", exact: true },
   { href: "/rankings", label: "Rankings", icon: "🏅" },
   { href: "/performance", label: "My Performance", icon: "📊" },
 ];
@@ -35,6 +36,11 @@ export interface AuctionNavContext {
   name: string;
   /** The organiser or an admin: also sees the Edit link. */
   canManage?: boolean;
+}
+
+/** Guests are sent to sign in from the menu, except for the live auction and the pages inside an auction they are watching. */
+function guestCanOpen(href: string, insideAuction: boolean): boolean {
+  return insideAuction || href === "/auctions/live";
 }
 
 function auctionNavItems(auction: AuctionNavContext) {
@@ -203,7 +209,7 @@ export function DashboardShell({
               return (
                 <Link
                   key={item.href}
-                  href={guest ? loginHref : href}
+                  href={guest && !guestCanOpen(item.href, !!auction) ? loginHref : href}
                   className={`flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
                     active
                       ? "bg-emerald-400/15 text-emerald-200"

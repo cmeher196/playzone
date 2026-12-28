@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { listAuctions } from "@/lib/auctions";
 import { getSessionUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/admin";
 import { listAllLiveMatches } from "@/lib/live-matches";
@@ -113,6 +114,7 @@ export default async function MyMatchesPage() {
   if (!user) redirect("/login");
   const admin = isAdmin(user);
 
+  const liveAuctions = user.role === "guest" ? (await listAuctions()).filter((auction) => auction.status === "live") : [];
   const all = await listAllLiveMatches();
   const tournaments = await listTournaments();
   const names = new Map(tournaments.map((t) => [t.id, t.name]));
@@ -140,6 +142,21 @@ export default async function MyMatchesPage() {
           )}
         </div>
       </div>
+      {user.role === "guest" && (
+        <Link
+          href="/auctions/live"
+          data-testid="watch-live-auction"
+          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/30 bg-gradient-to-r from-emerald-400/15 to-transparent px-4 py-3 transition hover:from-emerald-400/25"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">
+              {liveAuctions.length > 0 ? <><span className="mr-1.5 text-rose-400">●</span>Auction is live{liveAuctions.length === 1 ? `: ${liveAuctions[0].name}` : ""}</> : "🔨 Player auction"}
+            </span>
+            <span className="block text-xs text-white/50">{liveAuctions.length > 0 ? "Tap to watch the bidding live" : "Tap to watch the live auction when it starts"}</span>
+          </span>
+          <span className="shrink-0 rounded-xl bg-emerald-400 px-3 py-1.5 text-sm font-semibold text-emerald-950">Watch live →</span>
+        </Link>
+      )}
       <p className="mb-4 text-sm text-white/50">
         {admin
           ? "Live, upcoming and completed matches across all tournaments. Open any match for Live, Scorecard, Squads, Overs and Commentary."
