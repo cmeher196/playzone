@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { bidBlocker, maxAffordableBid, squadProgress } from "@/lib/auction-rules";
+import { bidBlocker, maxAffordableBid, roundSummary, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import type { PlayerStats } from "@/lib/stats";
 import { highScoreText } from "./PlayerStats";
-import { button, money, primary, type AuctionTeamView, type CallFn } from "./shared";
+import { button, ghost, money, primary, type AuctionTeamView, type CallFn } from "./shared";
 import { PlayerPhoto } from "../PlayerPhoto";
 import { RtmDialog } from "./RtmDialog";
 import { PlayerDraw, type DrawCandidate } from "./PlayerDraw";
@@ -50,6 +50,7 @@ export function LivePanel({
   const [seenId, setSeenId] = useState<string | undefined>(animateInitial ? undefined : auction.currentPlayerId);
   const [drawing, setDrawing] = useState(false);
   const [requested, setRequested] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   if (auction.currentPlayerId && auction.currentPlayerId !== seenId) {
     setSeenId(auction.currentPlayerId);
     setDrawing(true);
@@ -79,10 +80,12 @@ export function LivePanel({
 
   if (!current) {
     const last = auction.lastResult;
-    const left = auction.players.filter((player) => player.status === "pending" || player.status === "unsold").length;
-    async function bringNext() {
+    const summary = roundSummary(auction);
+    const roundOver = summary.over && auction.status === "live" && !auction.rtm;
+    const left = summary.waiting;
+    async function drawWith(path: string, body?: unknown) {
       setRequested(true);
-      const result = await call("start");
+      const result = await call(path, body);
       if (!result.ok || !result.data.auction?.currentPlayerId) setRequested(false);
     }
     return (
@@ -100,25 +103,66 @@ export function LivePanel({
             )}
           </div>
         )}
-        {auction.status === "completed" ? (
+
+        {roundOver && (
+          <div className="mx-auto max-w-xl space-y-4 rounded-2xl border border-sky-300/30 bg-sky-400/10 p-5" data-testid="round-summary">
+            <p className="text-xs font-bold uppercase tracking-[0.3em] text-sky-300">Round {summary.round} complete</p>
+            <div className="grid grid-cols-3 gap-2">
+              <StatTile label="Sold this round" value={summary.soldThisRound} />
+              <StatTile label="Unsold" value={summary.unsoldNames.length} />
+              <StatTile label="Sold so far" value={`${summary.soldTotal}/${summary.total}`} />
+            </div>
+            <p className="text-sm text-white/60">
+              {summary.unsoldNames.length} player{summary.unsoldNames.length === 1 ? "" : "s"} didn&apos;t get a bid: {summary.unsoldNames.slice(0, 12).join(", ")}
+              {summary.unsoldNames.length > 12 ? ` and ${summary.unsoldNames.length - 12} more` : ""}.
+            </p>
+            {canControl ? (
+              confirmEnd ? (
+                <div className="space-y-2 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-100">
+                  <p>Complete the auction? The {summary.unsoldNames.length} unsold player{summary.unsoldNames.length === 1 ? "" : "s"} will stay unsold.</p>
+                  <div className="flex justify-center gap-2">
+                    <button disabled={busy} onClick={() => call("round", { action: "complete" })} className={`${button} bg-rose-500 text-white hover:bg-rose-400`} data-testid="confirm-complete">Yes, complete the auction</button>
+                    <button onClick={() => setConfirmEnd(false)} className={ghost}>Back</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button disabled={busy} onClick={() => void drawWith("round", { action: "continue" })} className={`${primary} px-6 py-3 text-base`} data-testid="continue-round">
+                    🔁 Continue with round {summary.round + 1}
+                  </button>
+                  <button disabled={busy} onClick={() => setConfirmEnd(true)} className={`${ghost} px-6 py-3 text-base`} data-testid="complete-auction">
+                    🏁 Complete auction
+                  </button>
+                </div>
+              )
+            ) : (
+              <p className="text-sm text-white/50">Waiting for the organiser to continue with round {summary.round + 1} or complete the auction…</p>
+            )}
+          </div>
+        )}
+
+        {!roundOver && (auction.status === "completed" ? (
           <p className="text-white/50">Auction completed.</p>
         ) : auction.rtm ? (
           <p className="text-white/50">Right to match in progress…</p>
         ) : canControl ? (
           <div className="space-y-2">
-            <button
-              disabled={busy}
-              onClick={() => void (left > 0 ? bringNext() : call("start"))}
-              className={`${primary} px-8 py-4 text-lg`}
-              data-testid="bring-next"
-            >
-              {left > 0 ? "🎲 Bring next player" : "🏁 Finish auction"}
-            </button>
-            {left > 0 && <p className="text-xs text-white/40">{left} player{left === 1 ? "" : "s"} left in the bucket. The next one is picked at random.</p>}
+            {left > 0 ? (
+              <button disabled={busy} onClick={() => void drawWith("start")} className={`${primary} px-8 py-4 text-lg`} data-testid="bring-next">
+                🎲 Bring next player
+              </button>
+            ) : (
+              <button disabled={busy} onClick={() => call("round", { action: "complete" })} className={`${primary} px-8 py-4 text-lg`} data-testid="bring-next">
+                🏁 Complete auction
+              </button>
+            )}
+            <p className="text-xs text-white/40">
+              {left > 0 ? `${left} player${left === 1 ? "" : "s"} left in the bucket. The next one is picked at random.` : "Every player has been sold."}
+            </p>
           </div>
         ) : (
           <p className="text-white/50">{last ? "Waiting for the organiser to bring the next player…" : "Bring the next player to the block."}</p>
-        )}
+        ))}
       </section>
     );
   }
