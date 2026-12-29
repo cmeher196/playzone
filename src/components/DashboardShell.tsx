@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { appConfig } from "@/lib/config";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { NavIcon } from "@/components/NavIcon";
+import { InstallApp } from "@/components/InstallApp";
 
 const CRICKET_NAV = [
   { href: "/tournaments", label: "Tournaments", icon: "trophy" },
@@ -250,6 +251,7 @@ export function DashboardShell({
           </nav>
 
           <div className="mt-auto space-y-3 pt-4">
+            <InstallApp />
             <ThemeSwitcher direction="up" />
             <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-400/20 text-sm font-bold text-emerald-200">{initial}</span>
