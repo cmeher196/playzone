@@ -100,6 +100,45 @@
   --color-emerald-950: #4a044e;
 }
 
+/* Night Stadium: floodlit navy with electric lime. */
+:root[data-theme="stadium"] {
+  --page-bg: #0b1020;
+  --page-glow: rgba(198, 244, 50, 0.1);
+  --surface-solid: #141b33;
+  --color-emerald-100: #ecfccb;
+  --color-emerald-200: #d9f99d;
+  --color-emerald-300: #bef264;
+  --color-emerald-400: #c6f432;
+  --color-emerald-500: #a3e635;
+  --color-emerald-950: #0b1020;
+}
+
+/* Royal League: premium broadcast, deep indigo with gold. */
+:root[data-theme="royal"] {
+  --page-bg: #120a2e;
+  --page-glow: rgba(245, 185, 58, 0.12);
+  --surface-solid: #1d1245;
+  --color-emerald-100: #fef3c7;
+  --color-emerald-200: #fde68a;
+  --color-emerald-300: #fcd34d;
+  --color-emerald-400: #f5b93a;
+  --color-emerald-500: #e9a31a;
+  --color-emerald-950: #120a2e;
+}
+
+/* Clean Pitch: bright and friendly, deeper emerald for text on white. */
+:root[data-theme="pitch"] {
+  --page-bg: #f4f7f5;
+  --page-glow: rgba(11, 122, 85, 0.08);
+  --color-white: #0f1f17;
+  --color-emerald-100: #0b7a55;
+  --color-emerald-200: #0b7a55;
+  --color-emerald-300: #0b7a55;
+  --color-emerald-400: #10b981;
+  --color-emerald-500: #0b7a55;
+  --color-emerald-950: #022c22;
+}
+
 :root[data-theme="light"] {
   --page-bg: #f2f6f4;
   --page-glow: rgba(16, 185, 129, 0.1);

@@ -14,7 +14,6 @@ function canAfford(auction: AuctionView, team: AuctionTeamView, amount: number):
   return bidBlocker(auction.rules, { purse: team.purse, squadSize: team.players.length, ownerPlays: team.ownerPlays }, amount);
 }
 
-const initials = (name: string) => name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
 /** One big readable figure, for the projector-style stat row. */
 function StatTile({ label, value }: { label: string; value: string | number }) {
@@ -176,141 +175,158 @@ export function LivePanel({
   const soldCount = auction.players.filter((player) => player.status === "sold").length;
   const leaderProgress = leader && squadProgress(rules, leader);
 
+  const lastResult = auction.lastResult;
+  const stat = (label: string, value: string | number) => <StatTile key={label} label={label} value={value} />;
+
   return (
-    <section key={current.id} className="space-y-4" data-testid="live-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-white/60">
-        <span>Round {auction.round} · {auction.rulesFormat ? "Main player auction" : "Player auction"} · {auction.teams.length} teams</span>
-        <span>
-          Sold: <b className="text-amber-300">{soldCount}</b> / {auction.players.length} · Lot <b className="text-amber-300">#{lot}</b>
-        </span>
-      </div>
+    <section key={current.id} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]" data-testid="live-panel">
+      {/* Stage: the player on the block, his stats, the bid and the organiser's actions */}
+      <div className="flex min-w-0 flex-col gap-4 rounded-3xl border border-white/10 bg-white/[0.04] p-4 sm:p-5">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-300">
+          On the block · Lot #{lot} of {auction.players.length} · Round {auction.round} · Sold {soldCount}
+        </p>
 
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        {/* The player on the block */}
-        <div className="grid gap-5 rounded-3xl border border-white/10 bg-gradient-to-br from-sky-400/10 to-transparent p-4 sm:grid-cols-[minmax(0,15rem)_1fr] sm:p-5">
-          <div className="relative mx-auto aspect-[3/4] w-full max-w-[15rem] overflow-hidden rounded-2xl border border-white/10 bg-black/30 sm:mx-0 sm:max-w-none">
+        <div className="grid gap-5 sm:grid-cols-[11rem_1fr]">
+          <div className="relative mx-auto aspect-[4/5] w-full max-w-[11rem] overflow-hidden rounded-2xl border border-white/10 bg-black/30 sm:mx-0 sm:max-w-none">
             <PlayerPhoto url={current.photoUrl} name={current.name} className="h-full w-full" />
-            <span className="absolute bottom-3 left-3 rounded-lg bg-black/70 px-2.5 py-1 text-xs font-bold tracking-wide" style={{ color: "#fff" }}>LOT #{lot}</span>
-            <span className="absolute bottom-3 right-3 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-amber-950">{current.category}</span>
           </div>
-
-          <div className="flex min-w-0 flex-col justify-center gap-3" data-testid="player-info">
-            <p className="text-xs font-bold uppercase tracking-widest text-amber-300" data-testid="player-role">
-              {current.smpl1Team ? `${current.smpl1Team} · ` : ""}{current.category}
-            </p>
-            <h2 className="text-4xl font-black leading-tight text-white sm:text-5xl" data-testid="player-name">{current.name}</h2>
-            {details && <p className="text-lg font-semibold text-white/70">{details}</p>}
+          <div className="flex min-w-0 flex-col gap-2.5" data-testid="player-info">
+            <h2 className="text-4xl font-black uppercase leading-none tracking-tight text-white sm:text-5xl" data-testid="player-name">{current.name}</h2>
+            <div className="flex flex-wrap gap-2 text-sm">
+              <span className="rounded-full bg-white/10 px-3 py-1" data-testid="player-role">{current.category}</span>
+              {details && <span className="rounded-full bg-white/10 px-3 py-1">{details}</span>}
+              {current.smpl1Team && <span className="rounded-full bg-emerald-400/15 px-3 py-1 text-emerald-200">SMPL 1.0 · {current.smpl1Team}</span>}
+            </div>
             <p className="text-white/60">
               Base price <span className="ml-1 font-mono text-xl font-bold text-white">{money(current.basePrice)}</span>
+              {current.previousTeamName && <span className="ml-2 text-sm text-sky-200">· Released by {current.previousTeamName} ({money(current.previousPrice ?? 0)})</span>}
             </p>
-            {current.previousTeamName && <p className="text-sm text-sky-200">Previously {current.previousTeamName} at {money(current.previousPrice ?? 0)}</p>}
-            {smpl1 && (
-              <div data-testid="smpl1-stats">
-                <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-amber-300/80">SMPL 1.0 · {smpl1.team}</p>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
-                  <StatTile label="Matches" value={smpl1.matches} />
-                  <StatTile label="Runs" value={smpl1.runs} />
-                  <StatTile label="High score" value={highScoreText(smpl1)} />
-                  <StatTile label="Strike rate" value={smpl1.strikeRate ?? "—"} />
-                  <StatTile label="Wickets" value={smpl1.wickets} />
-                  <StatTile label="Best bowl" value={smpl1.bestBowling} />
-                  <StatTile label="Economy" value={smpl1.economy ?? "—"} />
-                  <StatTile label="Bat avg" value={smpl1.battingAverage ?? "—"} />
-                </div>
-              </div>
-            )}
-            {playerStats && playerStats.matches > 0 ? (
-              <div data-testid="player-stats">
-                {smpl1 && <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-white/40">Scored in this app</p>}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <StatTile label="Matches" value={playerStats.matches} />
-                  <StatTile label="Runs" value={playerStats.runs} />
-                  <StatTile label="Wickets" value={playerStats.wickets} />
-                  <StatTile label="Strike rate" value={playerStats.strikeRate ?? "—"} />
-                </div>
-              </div>
-            ) : (
-              !smpl1 && <p className="text-sm text-white/40" data-testid="player-stats">No match history yet</p>
+            {rtm && rtmOriginal && rtmLeader && !canControl && (
+              <p className="rounded-xl border border-amber-300/40 bg-amber-400/10 p-2.5 text-sm text-amber-100">
+                🔁 RTM in progress:{" "}
+                {rtm.step === "offer" && `${rtmOriginal.name} is deciding whether to use its RTM.`}
+                {rtm.step === "raise" && `${rtmOriginal.name} used an RTM. ${rtmLeader.name} can keep the bid or raise it once.`}
+                {rtm.step === "match" && `${rtmOriginal.name} can acquire ${current.name} for ${money(rtm.bid)}.`}
+              </p>
             )}
           </div>
         </div>
+
+        {smpl1 ? (
+          <div data-testid="smpl1-stats">
+            <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-emerald-300/80">SMPL 1.0 · {smpl1.team}</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {stat("Matches", smpl1.matches)}
+              {stat("Runs", smpl1.runs)}
+              {stat("High score", highScoreText(smpl1))}
+              {stat("Strike rate", smpl1.strikeRate ?? "—")}
+              {stat("Wickets", smpl1.wickets)}
+              {stat("Best bowl", smpl1.bestBowling)}
+              {stat("Economy", smpl1.economy ?? "—")}
+              {stat("Bat avg", smpl1.battingAverage ?? "—")}
+            </div>
+          </div>
+        ) : null}
+        {playerStats && playerStats.matches > 0 ? (
+          <div data-testid="player-stats">
+            {smpl1 && <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-white/40">Scored in this app</p>}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {stat("Matches", playerStats.matches)}
+              {stat("Runs", playerStats.runs)}
+              {stat("Wickets", playerStats.wickets)}
+              {stat("Strike rate", playerStats.strikeRate ?? "—")}
+            </div>
+          </div>
+        ) : (
+          !smpl1 && <p className="text-sm text-white/40" data-testid="player-stats">No match history yet</p>
+        )}
 
         {/* Highest bid */}
-        <div className="flex flex-col gap-4 rounded-3xl border border-amber-300/30 bg-gradient-to-br from-amber-400/10 to-transparent p-5">
-          <p className="text-xs font-bold uppercase tracking-widest text-white/50">Current highest bid</p>
-          <p className="font-mono text-5xl font-black text-amber-300 sm:text-6xl" data-testid="current-bid">{money(auction.currentBid ?? current.basePrice)}</p>
-          <div className="flex items-center gap-3 rounded-2xl bg-black/25 p-3" data-testid="leading-team">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-lg font-black text-amber-950">{leader ? initials(leader.name) : "–"}</span>
-            <div className="min-w-0">
-              <p className="truncate text-xl font-bold">{leader ? leader.name : "No bids yet"}</p>
-              <p className="text-xs text-white/50">
-                {leader && leaderProgress
-                  ? `Leading bid · Purse ${money(leader.purse)} · Squad ${leaderProgress.filled}/${leaderProgress.target}`
-                  : `Opening at ${money(current.basePrice)}`}
-              </p>
-            </div>
-          </div>
-
-          {rtm && rtmOriginal && rtmLeader && !canControl && (
-            <p className="rounded-2xl border border-amber-300/40 bg-amber-400/10 p-3 text-sm text-amber-100">
-              🔁 RTM in progress:{" "}
-              {rtm.step === "offer" && `${rtmOriginal.name} is deciding whether to use its RTM.`}
-              {rtm.step === "raise" && `${rtmOriginal.name} used an RTM. ${rtmLeader.name} can keep the bid or raise it once.`}
-              {rtm.step === "match" && `${rtmOriginal.name} can acquire ${current.name} for ${money(rtm.bid)}.`}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-400 px-5 py-4 text-emerald-950">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-[0.14em]">Current highest bid</p>
+            <p className="font-mono text-5xl font-black leading-tight sm:text-6xl" data-testid="current-bid">{money(auction.currentBid ?? current.basePrice)}</p>
+            <p className="truncate text-sm font-semibold" data-testid="leading-team">
+              {leader && leaderProgress
+                ? `Leading: ${leader.name} · Purse ${money(leader.purse)} · Squad ${leaderProgress.filled}/${leaderProgress.target}`
+                : `No bids yet · opening at ${money(current.basePrice)}`}
             </p>
-          )}
-
-          {canControl && !rtm && (
-            <div className="mt-auto flex flex-wrap gap-2 border-t border-white/10 pt-4">
-              <button disabled={busy || !leader} onClick={() => call("settle", { result: "sold" })} className={primary}>Sold{leader ? ` to ${leader.name}` : ""}</button>
-              <button
-                disabled={busy || !!leader}
-                onClick={() => call("settle", { result: "unsold" })}
-                title={leader ? "A bid is on, so he has to be sold. Use Undo to take the bid back." : undefined}
-                className={`${button} bg-amber-400 text-amber-950`}
-                data-testid="pass-unsold"
-              >
-                Pass / Unsold
-              </button>
-              {leader && <p className="w-full text-xs text-white/50">A bid is on, so {current.name} has to be sold to {leader.name}. Use Undo (top right) to take the bid back.</p>}
-            </div>
-          )}
+          </div>
+          <div className="text-right text-sm font-medium">
+            <p>Increment {money(rules.increment)}</p>
+            <p>Next bid {money(nextBid)}</p>
+          </div>
         </div>
+
+        {canControl && !rtm && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button disabled={busy || !leader} onClick={() => call("settle", { result: "sold" })} className={primary}>Sold{leader ? ` to ${leader.name}` : ""}</button>
+            <button
+              disabled={busy || !!leader}
+              onClick={() => call("settle", { result: "unsold" })}
+              title={leader ? "A bid is on, so he has to be sold. Use Undo to take the bid back." : undefined}
+              className={`${button} bg-amber-400 text-amber-950`}
+              data-testid="pass-unsold"
+            >
+              Pass / Unsold
+            </button>
+            <p className="text-xs text-white/50">
+              {leader ? `A bid is on, so ${current.name} has to be sold to ${leader.name}. Use Undo to take the bid back.` : "Tap a team on the right to place the next bid."}
+            </p>
+          </div>
+        )}
       </div>
 
       {rtm && canControl && <RtmDialog key={`${rtm.step}-${rtm.bid}`} auction={auction} busy={busy} call={call} />}
 
       {/* Teams: tap one to place the next bid (organiser); everyone else just watches purses and squads */}
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid="team-strip">
-        {auction.teams.map((team) => {
-          const isLeading = team.id === auction.currentBidTeamId;
-          const blocker = isLeading ? "Highest bidder" : canAfford(auction, team, nextBid);
-          const maxBid = maxAffordableBid(rules, { purse: team.purse, squadSize: team.players.length, ownerPlays: team.ownerPlays });
-          const progress = squadProgress(rules, team);
-          const clickable = canControl && !rtm;
-          const body = (
-            <>
-              <span className="flex items-center justify-between gap-1 text-sm font-semibold">
-                <span className="truncate">{team.name}</span>
-                {isLeading && <span aria-hidden>🏆</span>}
-              </span>
-              <span className="mt-0.5 block font-mono text-lg font-bold text-amber-300">{money(team.purse)}</span>
-              <span className="block text-[11px] text-white/50">
-                {progress.filled}/{progress.target} · RTM {team.rtmLeft ?? 0} · max {money(maxBid)}
-              </span>
-              {clickable && <span className="mt-1 block text-xs font-semibold text-emerald-300">{blocker && !isLeading ? blocker : isLeading ? "Leading" : `Bid ${money(nextBid)}`}</span>}
-            </>
-          );
-          const cls = `rounded-2xl border p-3 text-left transition ${isLeading ? "border-amber-400 bg-amber-400/10" : "border-white/10 bg-white/[0.04]"}`;
-          return clickable ? (
-            <button key={team.id} disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={() => call("bid", { teamId: team.id, amount: nextBid })} className={`${cls} hover:border-emerald-400/60 disabled:cursor-not-allowed ${isLeading ? "" : "disabled:opacity-60"}`}>
-              {body}
-            </button>
-          ) : (
-            <div key={team.id} className={cls}>{body}</div>
-          );
-        })}
-      </div>
+      <aside className="flex min-w-0 flex-col gap-3">
+        <div className="space-y-2.5 rounded-3xl border border-white/10 bg-white/[0.04] p-4" data-testid="team-strip">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/50">Teams · Purse</p>
+          {auction.teams.map((team) => {
+            const isLeading = team.id === auction.currentBidTeamId;
+            const blocker = isLeading ? "Highest bidder" : canAfford(auction, team, nextBid);
+            const maxBid = maxAffordableBid(rules, { purse: team.purse, squadSize: team.players.length, ownerPlays: team.ownerPlays });
+            const progress = squadProgress(rules, team);
+            const clickable = canControl && !rtm;
+            const share = team.initialPurse > 0 ? Math.max(0, Math.min(100, Math.round((team.purse / team.initialPurse) * 100))) : 0;
+            const body = (
+              <>
+                <span className="flex items-center justify-between gap-2 text-sm font-semibold">
+                  <span className="truncate">{team.name}{isLeading ? " 🏆" : ""}</span>
+                  <span className="font-mono font-bold text-emerald-300">{money(team.purse)}</span>
+                </span>
+                <span className="my-1.5 block h-1.5 rounded-full bg-white/10"><span className="block h-1.5 rounded-full bg-emerald-400" style={{ width: `${share}%` }} /></span>
+                <span className="block text-[11px] text-white/50">
+                  Squad {progress.filled}/{progress.target} · RTM {team.rtmLeft ?? 0} · max {money(maxBid)}
+                </span>
+                {clickable && <span className="mt-1 block text-xs font-semibold text-emerald-300">{blocker && !isLeading ? blocker : isLeading ? "Leading" : `Bid ${money(nextBid)}`}</span>}
+              </>
+            );
+            const cls = `block w-full rounded-2xl border p-3 text-left transition ${isLeading ? "border-emerald-400 bg-emerald-400/10" : "border-white/10 bg-white/[0.04]"}`;
+            return clickable ? (
+              <button key={team.id} disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={() => call("bid", { teamId: team.id, amount: nextBid })} className={`${cls} hover:border-emerald-400/60 disabled:cursor-not-allowed ${isLeading ? "" : "disabled:opacity-60"}`}>
+                {body}
+              </button>
+            ) : (
+              <div key={team.id} className={cls}>{body}</div>
+            );
+          })}
+        </div>
+        {lastResult && (
+          <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-4" data-testid="last-result-side">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/50">Last result</p>
+            <p className="mt-1 text-sm">
+              <b>{lastResult.name}</b>{" "}
+              {lastResult.result === "sold" && lastResult.teamName && lastResult.price != null ? (
+                <>sold to <b className="text-emerald-300">{lastResult.teamName}</b> for {money(lastResult.price)}{lastResult.viaRtm ? " (RTM)" : ""}</>
+              ) : (
+                "went unsold"
+              )}
+            </p>
+          </div>
+        )}
+      </aside>
     </section>
   );
 }

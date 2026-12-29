@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 // Runs before paint so the saved theme is applied without a flash of the wrong colors.
-const themeInitScript = `(function(){try{var t=localStorage.getItem('cricarena-theme')||'system';var light={light:1,'indigo-light':1};if(t==='system'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'emerald';}var el=document.documentElement;el.setAttribute('data-theme',t);el.setAttribute('data-mode',light[t]?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','emerald');document.documentElement.setAttribute('data-mode','dark');}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem('cricarena-theme')||'system';var light={light:1,'indigo-light':1,pitch:1};if(t==='system'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'emerald';}var el=document.documentElement;el.setAttribute('data-theme',t);el.setAttribute('data-mode',light[t]?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','emerald');document.documentElement.setAttribute('data-mode','dark');}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
