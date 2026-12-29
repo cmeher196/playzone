@@ -5,29 +5,30 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { appConfig } from "@/lib/config";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { NavIcon } from "@/components/NavIcon";
 
 const CRICKET_NAV = [
-  { href: "/tournaments", label: "Tournaments", icon: "🏆" },
-  { href: "/chats", label: "Chats", icon: "💬" },
-  { href: "/profile", label: "Profile", icon: "👤" },
-  { href: "/players", label: "Players", icon: "👥" },
-  { href: "/teams", label: "Teams", icon: "🛡️" },
-  { href: "/matches", label: "Matches", icon: "🏏" },
-  { href: "/auctions/live", label: "Live Auction", icon: "🔴", exact: true },
-  { href: "/auctions", label: "Auctions", icon: "🔨", exact: true },
-  { href: "/rankings", label: "Rankings", icon: "🏅" },
-  { href: "/performance", label: "My Performance", icon: "📊" },
+  { href: "/tournaments", label: "Tournaments", icon: "trophy" },
+  { href: "/chats", label: "Chats", icon: "chat" },
+  { href: "/profile", label: "Profile", icon: "user" },
+  { href: "/players", label: "Players", icon: "users", tab: true },
+  { href: "/teams", label: "Teams", icon: "shield" },
+  { href: "/matches", label: "Matches", icon: "match", tab: true },
+  { href: "/auctions/live", label: "Live Auction", icon: "live", exact: true, tab: true },
+  { href: "/auctions", label: "Auctions", icon: "hammer", exact: true },
+  { href: "/rankings", label: "Rankings", icon: "bars", tab: true },
+  { href: "/performance", label: "My Performance", icon: "chart" },
 ];
 
 const BADMINTON_NAV = [
-  { href: "/badminton", label: "Overview", icon: "🏸" },
-  { href: "/chats", label: "Chats", icon: "💬" },
-  { href: "/badminton/tournaments", label: "Tournaments", icon: "🏆" },
-  { href: "/badminton/players", label: "Players", icon: "👥" },
-  { href: "/badminton/teams", label: "Teams", icon: "🛡️" },
-  { href: "/badminton/matches", label: "My Matches", icon: "🏸" },
-  { href: "/badminton/scoring", label: "Scoring Desk", icon: "📝" },
-  { href: "/badminton/rankings", label: "Rankings", icon: "🏅" },
+  { href: "/badminton", label: "Overview", icon: "shuttle", tab: true },
+  { href: "/chats", label: "Chats", icon: "chat" },
+  { href: "/badminton/tournaments", label: "Tournaments", icon: "trophy", tab: true },
+  { href: "/badminton/players", label: "Players", icon: "users" },
+  { href: "/badminton/teams", label: "Teams", icon: "shield" },
+  { href: "/badminton/matches", label: "My Matches", icon: "shuttle", tab: true },
+  { href: "/badminton/scoring", label: "Scoring Desk", icon: "pencil" },
+  { href: "/badminton/rankings", label: "Rankings", icon: "bars", tab: true },
 ];
 
 /** Pages inside one auction show only the auction's own menu instead of the app menu. */
@@ -45,11 +46,11 @@ function guestCanOpen(href: string, insideAuction: boolean): boolean {
 
 function auctionNavItems(auction: AuctionNavContext) {
   return [
-    { href: "/matches", label: "Home", icon: "🏠" },
-    { href: `/auctions/${auction.id}`, label: "Auction", icon: "🔨", exact: true },
-    { href: `/auctions/${auction.id}/teams`, label: "Teams", icon: "🛡️" },
-    { href: `/auctions/${auction.id}/players`, label: "Players", icon: "👥" },
-    ...(auction.canManage ? [{ href: `/auctions/${auction.id}/edit`, label: "Edit auction", icon: "✎" }] : []),
+    { href: "/matches", label: "Home", icon: "home", tab: true },
+    { href: `/auctions/${auction.id}`, label: "Auction", icon: "hammer", exact: true, tab: true },
+    { href: `/auctions/${auction.id}/teams`, label: "Teams", icon: "shield", tab: true },
+    { href: `/auctions/${auction.id}/players`, label: "Players", icon: "users", tab: true },
+    ...(auction.canManage ? [{ href: `/auctions/${auction.id}/edit`, label: "Edit auction", icon: "pencil" }] : []),
   ];
 }
 
@@ -71,7 +72,7 @@ export function DashboardShell({
     pathname.startsWith("/badminton/") ||
     (pathname === "/chats" && searchParams.get("sport") === "badminton");
   const guest = userName === "Guest";
-  const nav: Array<{ href: string; label: string; icon: string; exact?: boolean }> = auction
+  const nav: Array<{ href: string; label: string; icon: string; exact?: boolean; tab?: boolean }> = auction
     ? auctionNavItems(auction)
     : badminton
       ? BADMINTON_NAV
@@ -120,22 +121,24 @@ export function DashboardShell({
     }
   }
 
+  const hrefFor = (item: { href: string }) => {
+    const href = item.href === "/chats" ? `/chats?sport=${badminton ? "badminton" : "cricket"}` : item.href;
+    return guest && !guestCanOpen(item.href, !!auction) ? `/?next=${encodeURIComponent(href)}` : href;
+  };
+  const isActive = (item: { href: string; exact?: boolean }) =>
+    item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const tabs = nav.filter((item) => item.tab).slice(0, 4);
+  const initial = userName.trim().charAt(0).toUpperCase() || "?";
+
   return (
     <main className="min-h-dvh bg-[var(--page-bg)] text-white">
-      {/* Phone top bar: menu button + app name. The full menu opens as a drawer. */}
+      {/* Phone top bar: logo and name. Navigation is the bottom tab bar; "More" opens the full menu. */}
       <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-[var(--page-bg)]/90 px-4 py-2.5 backdrop-blur md:hidden">
-        <button
-          type="button"
-          aria-label="Open menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(true)}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-lg"
-        >
-          ☰
-        </button>
-        <span className="text-lg" aria-hidden>{auction ? "🔨" : badminton ? "🏸" : "🏏"}</span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-emerald-950">
+          <NavIcon name={auction ? "hammer" : badminton ? "shuttle" : "sport"} className="h-5 w-5" />
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{auction ? auction.name : appConfig.appName}</div>
+          <div className="truncate text-sm font-bold">{auction ? auction.name : appConfig.appName}</div>
           <div className="truncate text-xs text-white/50">
             {auction ? "Auction" : badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}
           </div>
@@ -165,15 +168,13 @@ export function DashboardShell({
           >
             ✕
           </button>
-          <div className="mb-5 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-            <span className="text-lg" aria-hidden>
-              {auction ? "🔨" : badminton ? "🏸" : "🏏"}
+          <div className="mb-5 flex items-center gap-3 px-2">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-emerald-950">
+              <NavIcon name={auction ? "hammer" : badminton ? "shuttle" : "sport"} className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold">{auction ? auction.name : appConfig.appName}</div>
-              <div className="truncate text-xs text-white/50">
-                {auction ? "Auction" : badminton ? "Badminton" : "Cricket"} · {userName.split(/\s+/)[0]}
-              </div>
+              <div className="truncate text-base font-extrabold">{auction ? auction.name : appConfig.appName}</div>
+              <div className="truncate text-xs text-white/50">{auction ? "Auction" : badminton ? "Badminton" : "Cricket"}</div>
             </div>
           </div>
 
@@ -198,25 +199,19 @@ export function DashboardShell({
 
           <nav onClick={() => setMenuOpen(false)} className="flex flex-col gap-1">
             {nav.map((item) => {
-              const href =
-                item.href === "/chats"
-                  ? `/chats?sport=${badminton ? "badminton" : "cricket"}`
-                  : item.href;
-              const loginHref = `/?next=${encodeURIComponent(href)}`;
-              const active = item.exact
-                ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = isActive(item);
               return (
                 <Link
                   key={item.href}
-                  href={guest && !guestCanOpen(item.href, !!auction) ? loginHref : href}
-                  className={`flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                  href={hrefFor(item)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
                     active
                       ? "bg-emerald-400/15 text-emerald-200"
-                      : "text-white/70 hover:bg-white/5 hover:text-white"
+                      : "text-white/65 hover:bg-white/5 hover:text-white"
                   }`}
                 >
-                  <span aria-hidden>{item.icon}</span>
+                  <NavIcon name={item.icon} />
                   {item.label}
                   {item.href === "/chats" && !guest && unreadChats > 0 && (
                     <span
@@ -232,13 +227,13 @@ export function DashboardShell({
             {isAdmin && !auction && (
               <Link
                 href="/admin"
-                className={`flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
                   pathname === "/admin" || pathname.startsWith("/admin/")
                     ? "bg-emerald-400/15 text-emerald-200"
-                    : "text-white/70 hover:bg-white/5 hover:text-white"
+                    : "text-white/65 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <span aria-hidden>🛡️</span>
+                <NavIcon name="admin" />
                 Admin
               </Link>
             )}
@@ -246,24 +241,60 @@ export function DashboardShell({
             <button
               type="button"
               onClick={() => setShowLogoutDialog(true)}
-              className="flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+              className="flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/65 transition hover:bg-white/5 hover:text-white"
             >
-              <span aria-hidden>🚪</span>
+              <NavIcon name="logout" />
               Log out
             </button>
             )}
           </nav>
 
-          <div className="mt-4">
-            <ThemeSwitcher />
+          <div className="mt-auto space-y-3 pt-4">
+            <ThemeSwitcher direction="up" />
+            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-400/20 text-sm font-bold text-emerald-200">{initial}</span>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold">{userName}</div>
+                <div className="text-xs text-white/50">{guest ? "Guest" : isAdmin ? "Administrator" : "Player"}</div>
+              </div>
+            </div>
           </div>
         </aside>
 
         {/* Content uses the whole width next to the sidebar; only very wide screens get a cap. */}
-        <section className="min-w-0 flex-1 px-4 py-5 sm:px-6 md:py-8 lg:px-10">
+        <section className="min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 md:py-8 md:pb-8 lg:px-10">
           <div className="mx-auto w-full max-w-screen-2xl">{children}</div>
         </section>
       </div>
+
+      {/* Phone bottom tab bar: the four main pages plus More (the full menu). */}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-white/10 bg-[var(--surface-solid)] pb-[env(safe-area-inset-bottom)] md:hidden">
+        {tabs.map((item) => {
+          const active = isActive(item);
+          return (
+            <Link
+              key={item.href}
+              href={hrefFor(item)}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold ${active ? "text-emerald-300" : "text-white/55"}`}
+            >
+              <NavIcon name={item.icon} className="h-[22px] w-[22px]" />
+              <span className="max-w-full truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+          className="relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold text-white/55"
+        >
+          <NavIcon name="more" className="h-[22px] w-[22px]" />
+          More
+          {unreadChats > 0 && !guest && <span className="absolute right-1/4 top-2 h-2 w-2 rounded-full bg-rose-500" aria-label="Unread messages" />}
+        </button>
+      </nav>
 
       {showLogoutDialog && (
         <div
