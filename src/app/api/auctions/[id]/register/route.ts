@@ -65,8 +65,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!record) return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
 
   await saveAvatar(record.id, photo);
-  const updated = await updateRecord(record.id, { photoVersion: (record.photoVersion ?? 0) + 1 });
-  const photoUrl = `/api/avatar/${record.id}?v=${updated?.photoVersion ?? 1}`;
+  const updated = await updateRecord(record.id, { photoVersion: Date.now() });
+  // The version is a timestamp, never a small counter: ids start again after a clean-up, and the browser keeps
+  // each avatar URL for a year, so a repeated /api/avatar/<id>?v=1 would show the previous person's photo.
+  const photoUrl = `/api/avatar/${record.id}?v=${updated?.photoVersion ?? Date.now()}`;
 
   await setSessionCookie(record.id);
   const result = await registerPlayerForAuction(id, {

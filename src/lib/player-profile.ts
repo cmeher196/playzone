@@ -42,7 +42,8 @@ export async function editAuctionPlayer(auctionId: string, poolId: string, edit:
   let version = 0;
   if (edit.photo) {
     await saveAvatar(avatarKey, edit.photo);
-    version = (account?.photoVersion ?? Date.now() % 100000) + 1;
+    // A timestamp, so a URL is never reused for a different picture (the browser caches each one for a year).
+    version = Date.now();
     patch.photoUrl = `/api/avatar/${avatarKey}?v=${version}`;
   }
 
