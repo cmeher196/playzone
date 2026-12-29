@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { appConfig } from "@/lib/config";
+import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,7 +16,13 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: `${appConfig.appName} — ${appConfig.leagueName} Player Registration`,
+  applicationName: appConfig.appName,
+  appleWebApp: { capable: true, title: appConfig.appName, statusBarStyle: "black-translucent" },
   description: `Register for ${appConfig.leagueName}: enter your details, pay the fee via UPI, and lock your spot.`,
+};
+
+export const viewport: Viewport = {
+  themeColor: "#050d09",
 };
 
 // Runs before paint so the saved theme is applied without a flash of the wrong colors.
@@ -31,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
       >
         {children}
+        <PwaRegister />
       </body>
     </html>
   );

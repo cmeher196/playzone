@@ -612,3 +612,10 @@ The current build is considered functionally aligned when:
 - Match events, undo, rescheduling, and completion work through server-side authorization.
 - Badminton tournament, scheduling, scoring, and standings routes remain available.
 - The application can run locally with JSON storage or with MongoDB configured through `.env.local`.
+
+## Installable app (PWA)
+
+- `app/manifest.ts` + icons in `public/icons` make the web app installable (Android, iPhone via Add to Home Screen, laptops via Chrome/Edge).
+- `public/sw.js` caches only static assets (`/_next/static/`, `/icons/`) and shows `/offline.html` when a page can't load. `/api/*` and pages are never cached, so scoring and live auction data always come from the server.
+- The service worker is registered only in production (`PwaRegister`). `/sw.js` is served with no-cache headers so updates apply quickly.
+- "Install app" button lives in the sidebar footer (`InstallApp`).
