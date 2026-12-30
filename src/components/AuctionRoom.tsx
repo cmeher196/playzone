@@ -217,7 +217,7 @@ export function AuctionRoom({
           canControl && !isSetup
             ? (team) => (
                 <>
-                  <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} />
+                  <OwnerControls auctionId={auction.id} key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} />
                   <AddToTeam auction={auction} team={team} busy={busy} call={call} />
                 </>
               )

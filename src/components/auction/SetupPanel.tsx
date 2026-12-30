@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PLAYER_TYPES } from "@/lib/validation";
 import type { AuctionView } from "@/lib/auctions";
 import { ImportPlayers } from "./ImportPlayers";
+import { OwnerPicker } from "./OwnerPicker";
 import { danger, field, ghost, isOwnerOf, money, primary, type AuctionTeamView, type CallFn, type Viewer } from "./shared";
 
 const SHEET_EXAMPLE = `Team\tPlayer\tMobile\tRole\tPrice
@@ -29,6 +30,7 @@ export function SetupPanel({
 }) {
   const [teamName, setTeamName] = useState("");
   const [ownerMobile, setOwnerMobile] = useState("");
+  const [ownerName, setOwnerName] = useState<string | undefined>();
   const [existingTeam, setExistingTeam] = useState("");
   const [showImport, setShowImport] = useState(false);
   const [sheet, setSheet] = useState("");
@@ -53,6 +55,7 @@ export function SetupPanel({
     if (result.ok) {
       setTeamName("");
       setOwnerMobile("");
+      setOwnerName(undefined);
     }
   }
 
@@ -107,8 +110,8 @@ export function SetupPanel({
               <input value={teamName} onChange={(event) => setTeamName(event.target.value)} placeholder="Team name" className={`${field} mt-1 block`} />
             </label>
             <label className="text-xs text-white/50">
-              Owner mobile (optional)
-              <input value={ownerMobile} onChange={(event) => setOwnerMobile(event.target.value)} inputMode="numeric" maxLength={10} placeholder="10-digit mobile" className={`${field} mt-1 block`} />
+              Owner (optional)
+              <OwnerPicker auctionId={auction.id} mobile={ownerMobile} name={ownerName} label="Owner" disabled={busy} className="mt-1 w-56" onChange={(next, nextName) => { setOwnerMobile(next); setOwnerName(nextName); }} />
             </label>
             <button disabled={busy || teamName.trim().length < 2} onClick={addTeam} className={primary}>+ Add team</button>
             {available.length > 0 && (
@@ -173,6 +176,7 @@ function TeamRow({
   onEdit: (open: boolean) => void;
 }) {
   const [owner, setOwner] = useState(team.ownerMobile ?? "");
+  const [ownerName, setOwnerName] = useState(team.ownerName);
   const locked = team.retention?.status === "locked";
   return (
     <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm">
@@ -181,7 +185,7 @@ function TeamRow({
           {team.name} <span className="text-xs text-white/40">· {team.previousSquad?.length ?? 0} previous players{locked ? " · locked" : ""}</span>
         </span>
         <div className="flex flex-wrap items-center gap-2">
-          <input value={owner} onChange={(event) => setOwner(event.target.value)} inputMode="numeric" maxLength={10} placeholder="Owner mobile" className={`${field} w-36 py-1.5 text-xs`} />
+          <OwnerPicker auctionId={auction.id} mobile={owner} name={ownerName} label={`${team.name} owner`} disabled={busy} className="w-48" onChange={(next, nextName) => { setOwner(next); setOwnerName(nextName); }} />
           <button disabled={busy || owner === (team.ownerMobile ?? "")} onClick={() => call("teams", { teamId: team.id, ownerMobile: owner || null }, "PATCH")} className={ghost}>Save owner</button>
           <label className="flex items-center gap-1.5 text-xs text-white/60" title={`The owner plays on top of the ${auction.rules.maxSquad} auction players, making a team of ${auction.rules.maxSquad + 1}. Optional.`}>
             <input type="checkbox" checked={!!team.ownerPlays} disabled={busy} onChange={(event) => call("teams", { teamId: team.id, ownerPlays: event.target.checked }, "PATCH")} />

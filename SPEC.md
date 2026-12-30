@@ -619,3 +619,7 @@ The current build is considered functionally aligned when:
 - `public/sw.js` caches only static assets (`/_next/static/`, `/icons/`) and shows `/offline.html` when a page can't load. `/api/*` and pages are never cached, so scoring and live auction data always come from the server.
 - The service worker is registered only in production (`PwaRegister`). `/sw.js` is served with no-cache headers so updates apply quickly.
 - "Install app" button lives in the sidebar footer (`InstallApp`).
+
+### Owner as a registered player; owner search
+- Whoever becomes a team owner (via "Add team" with an owner, or Change owner later) leaves the player pool and shows only as the owner. Any older duplicate is also hidden in views and removed on the next write to the auction.
+- Owner fields search registered players by name or mobile number (`OwnerPicker`); a full 10-digit number can still be used for someone who hasn't registered yet.

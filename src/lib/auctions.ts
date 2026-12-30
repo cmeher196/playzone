@@ -257,6 +257,8 @@ async function updateAuction<Stop extends string>(
     const auction = await getAuction(id);
     if (!auction) return "not-found";
     const expectedRevision = auction.revision ?? 0;
+    // Owners and retained players never sit in the pool; this also clears any duplicate left by older versions.
+    dropMembersFromPool(auction);
     const stop = await mutate(auction);
     if (stop) return stop;
     auction.revision = expectedRevision + 1;
@@ -673,12 +675,21 @@ export async function addAuctionTeam(
   input: { name: string; ownerMobile?: string },
 ): Promise<AuctionMutationResult> {
   const owner = input.ownerMobile ? await resolveOwner(input.ownerMobile) : undefined;
-  return updateAuction<"not-setup" | "already-registered">(auctionId, (auction) => {
+  return updateAuction<"not-setup" | "already-registered" | "retained" | "owner" | "in-use">(auctionId, (auction) => {
     if (auction.status !== "setup") return "not-setup";
     if (auction.teams.some((item) => sameName(item.name, input.name))) return "already-registered";
+    if (owner) {
+      // The same rules as changing an owner later: not already on another team, and not bought for one.
+      const elsewhere = findTeamMember(auction, { registrationId: owner.ownerId, mobile: owner.ownerMobile });
+      if (elsewhere) return elsewhere.kind === "owner" ? "owner" : "retained";
+      const entry = auction.players.find((item) => (!!owner.ownerId && item.registrationId === owner.ownerId) || item.mobile === owner.ownerMobile);
+      if (entry && (entry.status === "sold" || entry.status === "current")) return "in-use";
+    }
     const team = newTeam(auction, { id: nextTeamId(auction), name: input.name });
     if (owner) Object.assign(team, owner);
     auction.teams.push(team);
+    // A registered player who becomes an owner is that team's owner, not also a player in the pool.
+    dropMembersFromPool(auction);
   });
 }
 
@@ -698,10 +709,10 @@ async function resolveOwner(mobile: string): Promise<Pick<AuctionTeam, "ownerId"
  * Keeps team owners and retained players out of the pool. Players already sold or on the block stay, since
  * they are in a team already.
  */
-function dropMembersFromPool(auction: Auction): void {
+function poolWithoutMembers(auction: Auction): AuctionPlayer[] {
   const members = teamMembers(auction);
-  if (members.length === 0) return;
-  auction.players = auction.players.filter((player) => {
+  if (members.length === 0) return auction.players;
+  return auction.players.filter((player) => {
     if (player.status === "sold" || player.status === "current") return true;
     return !members.some(
       (member) =>
@@ -709,6 +720,10 @@ function dropMembersFromPool(auction: Auction): void {
         (!!member.mobile && member.mobile === player.mobile),
     );
   });
+}
+
+function dropMembersFromPool(auction: Auction): void {
+  auction.players = poolWithoutMembers(auction);
 }
 
 export function isTeamOwner(team: Pick<AuctionTeam, "ownerId" | "ownerMobile">, user: { id: string; mobile?: string }): boolean {
@@ -1544,9 +1559,10 @@ export function toAuctionView(
   });
   // Contact details are for the organiser only; everyone else gets a read-only view without them.
   const open = !!viewer?.isOrganiser;
+  const pool = poolWithoutMembers(auction);
   const players = open
-    ? auction.players
-    : auction.players.map((player) => {
+    ? pool
+    : pool.map((player) => {
         const { mobile, whatsapp, flat, ...visible } = player;
         void mobile; void whatsapp; void flat;
         return visible;
