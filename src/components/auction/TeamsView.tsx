@@ -29,7 +29,7 @@ export function TeamsView({ initial, canControl }: { initial: AuctionView; canCo
           canControl
             ? (team) => (
                 <>
-                  <OwnerControls key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} />
+                  <OwnerControls auctionId={auction.id} key={`${team.id}-${team.ownerMobile ?? ""}`} team={team} busy={busy} onPatch={(body) => call("teams", body, "PATCH")} />
                   {!isSetup && <AddToTeam auction={auction} team={team} busy={busy} call={call} />}
                 </>
               )
