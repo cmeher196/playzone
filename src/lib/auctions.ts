@@ -230,7 +230,32 @@ export async function listAuctions(): Promise<Auction[]> {
 }
 
 export async function getAuction(id: string): Promise<Auction | undefined> {
-  return readStoredItem<Auction>("auctions", "auctions.json", id);
+  const auction = await readStoredItem<Auction>("auctions", "auctions.json", id);
+  if (auction) await fillSquadPhotos(auction);
+  return auction;
+}
+
+/**
+ * Squad players (retained or bought) show their picture on the team. Entries made before photos were
+ * carried over, and retained players who never registered through the link, get it from the pool entry
+ * or the player's account. It is saved with the next change to the auction.
+ */
+async function fillSquadPhotos(auction: Auction): Promise<void> {
+  for (const team of auction.teams) {
+    for (const squad of team.players) {
+      if (squad.photoUrl) continue;
+      const entry = auction.players.find((player) => (player.registrationId ?? player.id) === squad.playerId);
+      const registrationId = squad.registrationId ?? entry?.registrationId;
+      squad.registrationId ??= registrationId;
+      squad.photoUrl = entry?.photoUrl;
+      // A squad entry's playerId is the account id when the player is registered.
+      const accountId = registrationId ?? (squad.playerId.startsWith("PP-") || squad.playerId.startsWith("AP-") ? undefined : squad.playerId);
+      if (!squad.photoUrl && accountId) {
+        const account = await findById(accountId);
+        if (account) squad.photoUrl = playerPhotoUrl(account);
+      }
+    }
+  }
 }
 
 export function rulesOf(auction: Pick<Auction, "rules" | "initialPurse" | "defaultBasePrice">): AuctionRules {
@@ -1229,6 +1254,8 @@ function sellTo(auction: Auction, player: AuctionPlayer, team: AuctionTeam, pric
     price,
     basePrice: player.basePrice,
     category: player.category,
+    registrationId: player.registrationId,
+    photoUrl: player.photoUrl,
   });
   player.status = "sold";
   player.soldToTeamId = team.id;
@@ -1473,7 +1500,7 @@ export async function adjustSquad(auctionId: string, action: SquadAction): Promi
       if (action.price > team.purse) return "cannot-afford";
       pushUndo(auction, `Add ${player.name} to ${team.name}`);
       team.purse -= action.price;
-      team.players.push({ playerId: player.registrationId ?? player.id, name: player.name, price: action.price, basePrice: player.basePrice, category: player.category });
+      team.players.push({ playerId: player.registrationId ?? player.id, name: player.name, price: action.price, basePrice: player.basePrice, category: player.category, registrationId: player.registrationId, photoUrl: player.photoUrl });
       player.status = "sold";
       player.soldToTeamId = team.id;
       player.soldPrice = action.price;

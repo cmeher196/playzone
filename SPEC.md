@@ -627,3 +627,4 @@ The current build is considered functionally aligned when:
 ### Retaining a registered player directly
 - In the Retention panel the organiser can search a registered player (name or mobile), enter the retained price (up to the max retention price) and click Retain. No previous squad is needed. `POST .../retention {action:"retain", teamId, mobile|registrationId, price}`.
 - It is a draft pick like the previous-squad choice: Lock moves him onto the team at that price (purse reduced, RTM per rules) and out of the pool; Unlock puts him back. Not allowed for owners, players retained elsewhere, or sold players.
+- Team squad rows (retained and bought players) show the player's photo like the owner row. Photos are carried onto the squad entry when a player is bought or retained, and older entries pick it up from the pool entry or the player's account.
