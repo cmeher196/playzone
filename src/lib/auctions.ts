@@ -8,7 +8,7 @@ import {
   readStoredItem,
   replaceStoredItemAtRevision,
 } from "./mongo";
-import { findByMobile } from "./registrations";
+import { findById, findByMobile } from "./registrations";
 import { playerPhotoUrl } from "./photo-url";
 import { findTeamMember, teamMembers } from "./auction-members";
 import {
@@ -87,6 +87,10 @@ export interface TeamRetention {
   /** "draft" while the owner is still choosing; "locked" once the squad has been dissolved. */
   status: "draft" | "locked";
   playerId?: string;
+  /** A registered player picked directly for retention (not from the previous squad), with his retained price. */
+  custom?: PreviousPlayer;
+  /** His auction-pool entry, kept while the team is locked so Unlock can put him back. Organiser only. */
+  poolEntry?: AuctionPlayer;
   lockedAt?: string;
 }
 
@@ -819,7 +823,7 @@ export async function setPreviousSquad(
     const taken = new Set(auction.teams.filter((item) => item.id !== teamId).flatMap((item) => item.previousSquad ?? []).map((player) => player.mobile).filter(Boolean));
     if (mobiles.some((mobile) => taken.has(mobile))) return "duplicate-player";
     team.previousSquad = numberSquad(linked);
-    if (!team.previousSquad.some((player) => player.id === team.retention?.playerId)) team.retention = { status: "draft" };
+    if (!team.retention?.custom && !team.previousSquad.some((player) => player.id === team.retention?.playerId)) team.retention = { status: "draft" };
   });
 }
 
@@ -855,7 +859,7 @@ export async function importPreviousSquads(
         auction.teams.push(team);
       }
       team.previousSquad = numberSquad(linked.get(key) ?? []);
-      if (!team.previousSquad.some((player) => player.id === team!.retention?.playerId)) team.retention = { status: "draft" };
+      if (!team.retention?.custom && !team.previousSquad.some((player) => player.id === team!.retention?.playerId)) team.retention = { status: "draft" };
     }
   });
 }
@@ -914,6 +918,44 @@ export async function setRetentionChoice(
   });
 }
 
+/** The owner (or organiser) retains a registered player directly, at a price, without a previous squad. */
+export async function setRetainedPlayer(
+  auctionId: string,
+  teamId: string,
+  pick: { registrationId?: string; mobile?: string; price: number },
+  actor: Actor,
+): Promise<Auction | "not-found" | RetentionError | "unknown-player" | "already-retained" | "owner" | "retained" | "in-use"> {
+  const registered = pick.registrationId ? await findById(pick.registrationId) : pick.mobile ? await findByMobile(pick.mobile) : undefined;
+  return updateAuction<RetentionError | "unknown-player" | "already-retained" | "owner" | "retained" | "in-use">(auctionId, (auction) => {
+    if (auction.status !== "setup") return "not-setup";
+    const team = auction.teams.find((item) => item.id === teamId);
+    if (!team) return "invalid";
+    const allowed = canEditTeam(auction, team, actor);
+    if (allowed !== "ok") return allowed;
+    if (team.retention?.status === "locked") return "retention-locked";
+    const rules = rulesOf(auction);
+    if (rules.maxRetentions < 1) return "no-retention";
+    if (!registered || registered.role === "guest" || registered.role === "admin") return "unknown-player";
+    if (!Number.isInteger(pick.price) || pick.price < 1) return "invalid";
+    if (pick.price > maxRetentionPrice(rules)) return "too-expensive";
+    const ref = { registrationId: registered.id, mobile: registered.mobile };
+    const elsewhere = findTeamMember(auction, ref);
+    if (elsewhere) return elsewhere.kind === "owner" ? "owner" : "retained";
+    if (auction.teams.some((item) => item.id !== team.id && item.retention?.custom && samePerson(item.retention.custom, ref))) return "already-retained";
+    const entry = auction.players.find((item) => samePerson(item, ref));
+    if (entry && (entry.status === "sold" || entry.status === "current")) return "in-use";
+    const custom: PreviousPlayer = {
+      id: "PP-RET",
+      name: registered.name,
+      mobile: registered.mobile,
+      role: registered.playerType,
+      price: pick.price,
+      registrationId: registered.id,
+    };
+    team.retention = { status: "draft", playerId: custom.id, custom };
+  });
+}
+
 const samePerson = (
   a: { registrationId?: string; mobile?: string },
   b: { registrationId?: string; mobile?: string },
@@ -923,8 +965,19 @@ const samePerson = (
 function lockTeamInPlace(auction: Auction, team: AuctionTeam): void {
   const rules = rulesOf(auction);
   const squad = team.previousSquad ?? [];
-  const retained = squad.find((player) => player.id === team.retention?.playerId);
+  const custom = team.retention?.custom;
+  const retained = custom ?? squad.find((player) => player.id === team.retention?.playerId);
   let retainedPhoto: string | undefined;
+  let poolEntry: AuctionPlayer | undefined;
+  if (custom) {
+    // A player picked for retention directly isn't up for auction, even if he registered through the link.
+    const entry = auction.players.find((player) => samePerson(player, custom) && !player.previousTeamId);
+    if (entry) {
+      poolEntry = entry;
+      retainedPhoto = entry.photoUrl;
+      auction.players = auction.players.filter((player) => player !== entry);
+    }
+  }
 
   for (const previous of squad) {
     const entry = auction.players.find((player) => samePerson(player, previous) && !player.previousTeamId);
@@ -966,7 +1019,7 @@ function lockTeamInPlace(auction: Auction, team: AuctionTeam): void {
   team.purse = team.initialPurse - (retained?.price ?? 0);
   team.rtmTotal = rtmCardsFor(rules, retained ? 1 : 0);
   team.rtmLeft = team.rtmTotal;
-  team.retention = { status: "locked", playerId: retained?.id, lockedAt: new Date().toISOString() };
+  team.retention = { status: "locked", playerId: retained?.id, custom, poolEntry, lockedAt: new Date().toISOString() };
   // Owners and retained players are on a team, so none of them stays in the pool (this also drops released owners).
   dropMembersFromPool(auction);
 }
@@ -986,7 +1039,9 @@ function unlockTeamInPlace(auction: Auction, team: AuctionTeam): void {
   team.purse = team.initialPurse;
   team.rtmTotal = 0;
   team.rtmLeft = 0;
-  team.retention = { status: "draft", playerId: choice };
+  const held = team.retention?.poolEntry;
+  if (held && !auction.players.some((player) => samePerson(player, held))) auction.players.push({ ...held, id: nextAuctionPlayerId(auction) });
+  team.retention = { status: "draft", playerId: choice, custom: team.retention?.custom };
 }
 
 /** Locks a team's retention. With no player chosen this releases the whole squad. */
@@ -1033,7 +1088,7 @@ export async function setRetentionFrozen(auctionId: string, frozen: boolean): Pr
 
 /** Teams that still have a previous squad but haven't locked their retention. */
 export function teamsPendingRetention(auction: Auction): AuctionTeam[] {
-  return auction.teams.filter((team) => (team.previousSquad?.length ?? 0) > 0 && team.retention?.status !== "locked");
+  return auction.teams.filter((team) => ((team.previousSquad?.length ?? 0) > 0 || !!team.retention?.custom) && team.retention?.status !== "locked");
 }
 
 // ---------------------------------------------------------------------------
@@ -1573,7 +1628,11 @@ export function toAuctionView(
     players,
     teams: open
       ? teams
-      : teams.map((team) => ({ ...team, previousSquad: team.previousSquad?.map((player) => ({ ...player, mobile: undefined })) })),
+      : teams.map((team) => ({
+          ...team,
+          previousSquad: team.previousSquad?.map((player) => ({ ...player, mobile: undefined })),
+          retention: team.retention && { ...team.retention, custom: team.retention.custom && { ...team.retention.custom, mobile: undefined }, poolEntry: undefined },
+        })),
     rules: rulesOf(auction),
     rulesFormat: usesRules(auction),
     canUndo: !!last && auction.status !== "setup",
