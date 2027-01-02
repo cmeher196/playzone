@@ -34,7 +34,7 @@ export function RetentionPanel({
     return canControl ? (
       <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="text-lg font-semibold">Retention</h2>
-        <p className="mt-1 text-sm text-white/50">Add teams first. Then search a registered player to retain for each team, or load the previous squads (above) and pick from them.</p>
+        <p className="mt-1 text-sm text-white/50">Add teams first. Then search a registered player to retain for each team.</p>
       </section>
     ) : null;
   }

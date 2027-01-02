@@ -15,6 +15,9 @@ Red Hawks\tAmit Sharma\t9876543210\tBatsman\t30000
 Red Hawks\tRavi Kumar\t9876543211\tBowler\t20000`;
 
 /** Player registration for everyone, plus (for the organiser) teams, owners and the previous squads. */
+/** The paste-a-sheet way to load previous squads is hidden: retention is set in the Retention panel. Flip to bring it back. */
+const SHOW_SQUAD_SHEET = false;
+
 export function SetupPanel({
   auction,
   canControl,
@@ -83,12 +86,14 @@ export function SetupPanel({
       {canControl && (
         <div className="space-y-4 border-t border-white/10 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setShowImport(!showImport)} className={primary}>
-              {showImport ? "Close" : "⬆ Load previous squads (paste sheet)"}
-            </button>
+            {SHOW_SQUAD_SHEET && (
+              <button onClick={() => setShowImport(!showImport)} className={primary}>
+                {showImport ? "Close" : "⬆ Load previous squads (paste sheet)"}
+              </button>
+            )}
             {importNote && <span className="text-sm text-emerald-300">{importNote}</span>}
           </div>
-          {showImport && (
+          {SHOW_SQUAD_SHEET && showImport && (
             <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
               <p className="text-xs text-white/50">
                 One player per line: <b>Team, Player, Mobile, Role, Price</b>. Paste straight from Excel or Google Sheets (tab-separated), or use commas. A header row is optional. A team named here gets its squad replaced; new team names create new teams.

@@ -154,10 +154,14 @@ export function TeamCards({
                 <span className="text-emerald-300">{money(team.purse)}</span>
               </div>
               {team.ownerName || team.ownerMobile || team.ownerPlays ? (
-                <p className="mt-1 text-xs text-white/40">
-                  Owner {team.ownerName ?? team.ownerMobile ?? ""}
-                  {team.ownerPlays ? ` (plays · team of ${progress.teamSize} with the owner)` : " (not playing)"}
-                </p>
+                <div className="mt-3 flex items-center gap-3 rounded-xl bg-white/[0.04] p-2.5" data-testid="team-owner">
+                  <PlayerPhoto url={team.ownerPhotoUrl} name={team.ownerName ?? "Owner"} className="h-14 w-14 shrink-0 rounded-full" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-300">Owner</p>
+                    <p className="truncate text-xl font-bold leading-tight">{team.ownerName ?? team.ownerMobile ?? ""}</p>
+                    <p className="text-xs text-white/40">{team.ownerPlays ? `Plays · team of ${progress.teamSize} with the owner` : "Not playing"}</p>
+                  </div>
+                </div>
               ) : null}
               <div className="mt-2" data-testid="squad-progress">
                 <div className="flex items-baseline justify-between text-xs">
