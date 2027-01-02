@@ -58,6 +58,8 @@ export const ERRORS: Record<string, [number, string]> = {
   frozen: [409, "Retention is frozen. Ask the organiser to make the change."],
   "not-locked": [409, "That team's retention isn't locked."],
   "no-retention": [409, "This auction doesn't allow retention."],
+  "unknown-player": [404, "That player isn't registered."],
+  "already-retained": [409, "That player is already picked for retention by another team."],
   "too-expensive": [422, "That player's price is too high to retain while keeping the reserve for the rest of the squad."],
   locked: [409, "The rules can't change once a team has locked its retention. Unlock the teams first."],
   live: [409, "That can't be done once the auction is live."],

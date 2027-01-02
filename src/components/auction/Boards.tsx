@@ -87,13 +87,16 @@ export function SquadList({
         const base = player.basePrice ?? (player.retained ? undefined : pool?.basePrice);
         return (
           <div key={player.playerId} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-b border-white/5 py-1.5 text-white/80">
-            <span className="min-w-0">
+            <span className="flex min-w-0 items-center gap-2">
+              <PlayerPhoto url={player.photoUrl ?? pool?.photoUrl} name={player.name} className="h-7 w-7 shrink-0 rounded-full" />
+              <span className="min-w-0">
               {onEditPlayer && (
                 <button onClick={() => onEditPlayer(player)} className="mr-1.5 text-xs text-white/40 hover:text-emerald-300" title={`Edit ${player.name}`} aria-label={`Edit ${player.name}`}>✎</button>
               )}
               {player.name}
               {player.retained && <span className="ml-1.5 rounded bg-emerald-400/15 px-1.5 text-[10px] font-semibold text-emerald-200">RETAINED</span>}
               {pool?.soldViaRtm && <span className="ml-1.5 rounded bg-amber-400/15 px-1.5 text-[10px] font-semibold text-amber-200">RTM</span>}
+              </span>
             </span>
             <span className="w-20 text-right text-white/50">{base != null ? money(base) : "—"}</span>
             <span className="w-24 text-right font-medium">{money(player.price)}</span>
@@ -102,8 +105,9 @@ export function SquadList({
       })}
       {bidding && (
         <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 rounded-lg bg-amber-400/10 px-2 py-1.5 text-amber-200">
-          <span className="min-w-0">
-            ⏳ {bidding.name} <span className="text-[10px] font-semibold uppercase">leading</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <PlayerPhoto url={bidding.photoUrl} name={bidding.name} className="h-7 w-7 shrink-0 rounded-full" />
+            <span>⏳ {bidding.name} <span className="text-[10px] font-semibold uppercase">leading</span></span>
           </span>
           <span className="w-20 text-right">{money(bidding.basePrice)}</span>
           <span className="w-24 text-right font-medium">{money(auction.currentBid ?? bidding.basePrice)}</span>

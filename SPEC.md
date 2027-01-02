@@ -623,3 +623,8 @@ The current build is considered functionally aligned when:
 ### Owner as a registered player; owner search
 - Whoever becomes a team owner (via "Add team" with an owner, or Change owner later) leaves the player pool and shows only as the owner. Any older duplicate is also hidden in views and removed on the next write to the auction.
 - Owner fields search registered players by name or mobile number (`OwnerPicker`); a full 10-digit number can still be used for someone who hasn't registered yet.
+
+### Retaining a registered player directly
+- In the Retention panel the organiser can search a registered player (name or mobile), enter the retained price (up to the max retention price) and click Retain. No previous squad is needed. `POST .../retention {action:"retain", teamId, mobile|registrationId, price}`.
+- It is a draft pick like the previous-squad choice: Lock moves him onto the team at that price (purse reduced, RTM per rules) and out of the pool; Unlock puts him back. Not allowed for owners, players retained elsewhere, or sold players.
+- Team squad rows (retained and bought players) show the player's photo like the owner row. Photos are carried onto the squad entry when a player is bought or retained, and older entries pick it up from the pool entry or the player's account.
