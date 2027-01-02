@@ -9,6 +9,7 @@ import {
 } from "@/lib/auctions";
 import { saveAvatar } from "@/lib/avatars";
 import { getTeam } from "@/lib/teams";
+import { syncAuctionTeam, unsyncAuctionTeam } from "@/lib/auction-team-sync";
 import { PLAYER_TYPES } from "@/lib/validation";
 import { badRequest, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
 
@@ -21,6 +22,14 @@ const LOGO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 async function storeLogo(auctionId: string, teamId: string, data: string): Promise<string> {
   await saveAvatar(`team-${auctionId}-${teamId}`, data);
   return `/api/avatar/team-${auctionId}-${teamId}?v=${Date.now()}`;
+}
+
+/** After a change that worked, keep the matching team under Teams in the main app in step. */
+async function mirror<T>(result: T, teamId: string | undefined, ctx: { user: { id: string; name: string } | null }): Promise<T> {
+  if (typeof result === "object" && result && "teams" in result && teamId && ctx.user) {
+    await syncAuctionTeam(result as never, teamId, { id: ctx.user.id, name: ctx.user.name }).catch(() => undefined);
+  }
+  return result;
 }
 
 const logoProblem = (value: unknown): string | null =>
@@ -49,8 +58,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const added = await addAuctionTeam(id, { name, ownerMobile });
   if (typeof added !== "string" && typeof body.logo === "string") {
     const team = added.teams.find((item) => item.name === name);
-    if (team) return respond(await updateAuctionTeam(id, team.id, { logoUrl: await storeLogo(id, team.id, body.logo) }), ctx);
+    if (team) return respond(await mirror(await updateAuctionTeam(id, team.id, { logoUrl: await storeLogo(id, team.id, body.logo) }), team.id, ctx), ctx);
   }
+  if (typeof added !== "string") return respond(await mirror(added, added.teams.find((item) => item.name === name)?.id, ctx), ctx);
   return respond(added, ctx);
 }
 
@@ -98,7 +108,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     else return NextResponse.json({ error: "Enter a valid 10-digit owner mobile number." }, { status: 422 });
   }
   if (typeof body.ownerPlays === "boolean") patch.ownerPlays = body.ownerPlays;
-  return respond(await updateAuctionTeam(id, body.teamId, patch), ctx);
+  return respond(await mirror(await updateAuctionTeam(id, body.teamId, patch), body.teamId, ctx), ctx);
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -107,5 +117,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   if (ctx instanceof NextResponse) return ctx;
   const body = await readJson<{ teamId?: unknown }>(request);
   if (!body || typeof body.teamId !== "string" || !body.teamId) return NextResponse.json({ error: "Choose a team to remove." }, { status: 422 });
-  return respond(await withdrawTeamFromAuction(id, body.teamId), ctx);
+  const withdrawn = await withdrawTeamFromAuction(id, body.teamId);
+  if (typeof withdrawn !== "string") await unsyncAuctionTeam(id, body.teamId).catch(() => undefined);
+  return respond(withdrawn, ctx);
 }

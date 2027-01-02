@@ -290,10 +290,16 @@ async function updateAuction<Stop extends string>(
     const expectedRevision = auction.revision ?? 0;
     // Owners and retained players never sit in the pool; this also clears any duplicate left by older versions.
     dropMembersFromPool(auction);
+    const { squadSignature, syncAuctionSquads } = await import("./auction-team-sync");
+    const squadsBefore = squadSignature(auction);
     const stop = await mutate(auction);
     if (stop) return stop;
     auction.revision = expectedRevision + 1;
-    if (await replaceStoredItemAtRevision("auctions", "auctions.json", auction, expectedRevision)) return auction;
+    if (await replaceStoredItemAtRevision("auctions", "auctions.json", auction, expectedRevision)) {
+      // Retained, bought and removed players show up on the team in the main app straight away.
+      if (squadSignature(auction) !== squadsBefore) await syncAuctionSquads(auction).catch(() => undefined);
+      return auction;
+    }
   }
   throw new Error(`Auction ${id} was modified concurrently; please retry.`);
 }

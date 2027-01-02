@@ -25,6 +25,8 @@ export interface Team {
   captainId?: string;
   viceCaptainId?: string;
   players: TeamPlayer[];
+  /** Set when the team was made inside an auction: it is kept in step with that auction team. */
+  auctionRef?: { auctionId: string; teamId: string };
   createdAt: string;
 }
 
@@ -295,4 +297,63 @@ function nextTeamId(items: Team[]): string {
     return n > acc ? n : acc;
   }, 0);
   return `TM-${String(max + 1).padStart(3, "0")}`;
+}
+
+/** Creates or updates the app team that mirrors a team made inside an auction. */
+export async function upsertAuctionTeam(
+  ref: { auctionId: string; teamId: string },
+  data: { name: string; logo?: string; ownerId?: string; ownerName?: string; players?: TeamPlayer[] },
+  createdBy: { id: string; name: string },
+): Promise<Team> {
+  const items = await readAll();
+  const existing = items.find((team) => team.auctionRef?.auctionId === ref.auctionId && team.auctionRef.teamId === ref.teamId);
+  if (existing) {
+    existing.name = data.name;
+    existing.logo = data.logo;
+    if (data.players) existing.players = data.players;
+    if (data.ownerId) {
+      existing.ownerId = data.ownerId;
+      existing.ownerName = data.ownerName ?? existing.ownerName;
+    }
+    await writeAll(items);
+    return existing;
+  }
+  const team: Team = {
+    id: nextTeamId(items),
+    tournamentId: "",
+    tournamentIds: [],
+    name: data.name,
+    logo: data.logo,
+    ownerId: data.ownerId ?? createdBy.id,
+    ownerName: data.ownerId ? (data.ownerName ?? createdBy.name) : createdBy.name,
+    players: data.players ?? [],
+    auctionRef: ref,
+    createdAt: new Date().toISOString(),
+  };
+  items.push(team);
+  await writeAll(items);
+  return team;
+}
+
+/** Removes the app team mirroring an auction team, unless it has since been used in a tournament. */
+export async function removeAuctionTeam(ref: { auctionId: string; teamId: string }): Promise<void> {
+  const items = await readAll();
+  const next = items.filter(
+    (team) => !(team.auctionRef?.auctionId === ref.auctionId && team.auctionRef.teamId === ref.teamId && (team.tournamentIds ?? []).length === 0),
+  );
+  if (next.length !== items.length) await writeAll(next);
+}
+
+/** Sets the squads of the app teams that mirror an auction's teams, in one read and one write. */
+export async function setAuctionTeamSquads(auctionId: string, squads: Map<string, TeamPlayer[]>): Promise<void> {
+  const items = await readAll();
+  let changed = false;
+  for (const team of items) {
+    if (team.auctionRef?.auctionId !== auctionId) continue;
+    const next = squads.get(team.auctionRef.teamId);
+    if (!next || JSON.stringify(next) === JSON.stringify(team.players)) continue;
+    team.players = next;
+    changed = true;
+  }
+  if (changed) await writeAll(items);
 }

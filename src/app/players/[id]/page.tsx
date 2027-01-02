@@ -7,7 +7,7 @@ import { toPlayerStats } from "@/lib/smpl1-stats";
 import { computePoints, pointsPerMatch } from "@/lib/rating";
 import { isAdmin } from "@/lib/admin";
 import { removeDemoData } from "@/lib/demo-data";
-import { PlayerPhoto } from "@/components/PlayerPhoto";
+import { ZoomablePhoto } from "@/components/ZoomablePhoto";
 import { playerPhotoUrl } from "@/lib/photo-url";
 import { DashboardShell } from "@/components/DashboardShell";
 import {
@@ -66,7 +66,7 @@ export default async function PlayerProfilePage({
 
       <div className="mt-2 mb-5 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
-          <PlayerPhoto url={photo} name={player.name} className="h-16 w-16 shrink-0 rounded-2xl" />
+          <div className="shrink-0"><ZoomablePhoto url={photo} name={player.name} className="h-16 w-16 rounded-2xl" /></div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">{player.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/50">

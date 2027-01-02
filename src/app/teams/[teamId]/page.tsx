@@ -42,7 +42,7 @@ export default async function TeamDetailPage({
 
       <div className="mt-2 mb-5 flex items-center gap-4">
         <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/5 text-3xl">
-          {team.logo?.startsWith("/uploads/") ? (
+          {(team.logo?.startsWith("/uploads/") || team.logo?.startsWith("/api/avatar/")) ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={team.logo} alt={`${team.name} logo`} className="h-full w-full object-cover" />
           ) : (
