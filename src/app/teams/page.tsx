@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/admin";
 import { listTeams, listTeamsForUser, isTeamCoOwner } from "@/lib/teams";
+import { isAuctionOwner, listAuctions } from "@/lib/auctions";
 import { backfillAuctionTeams } from "@/lib/auction-team-sync";
 import { DashboardShell } from "@/components/DashboardShell";
 
@@ -11,9 +12,18 @@ export default async function TeamsPage() {
   if (!user) redirect("/login");
 
   const admin = isAdmin(user);
-  // Teams made inside auctions before they were mirrored here are added the first time an admin looks.
-  if (admin) await backfillAuctionTeams({ id: user.id, name: user.name }).catch(() => undefined);
-  const teams = admin ? await listTeams() : await listTeamsForUser(user.id);
+  // Teams made inside auctions before they were mirrored here are added the first time anyone opens Teams.
+  await backfillAuctionTeams().catch(() => undefined);
+  let teams;
+  if (admin) teams = await listTeams();
+  else {
+    // Your teams, plus every team of an auction you organise.
+    const organised = new Set((await listAuctions()).filter((auction) => isAuctionOwner(auction, { id: user.id, isAdmin: false })).map((auction) => auction.id));
+    const own = await listTeamsForUser(user.id);
+    const seen = new Set(own.map((team) => team.id));
+    const auctionTeams = (await listTeams()).filter((team) => team.auctionRef && organised.has(team.auctionRef.auctionId) && !seen.has(team.id));
+    teams = [...own, ...auctionTeams].sort((a, b) => a.name.localeCompare(b.name));
+  }
 
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)}>
@@ -21,7 +31,7 @@ export default async function TeamsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Teams</h1>
           <p className="mt-1 text-sm text-white/50">
-            {admin ? "Every team in the app, including teams made in auctions." : "Teams you own or play in."}
+            {admin ? "Every team in the app, including teams made in auctions." : "Teams you own or play in, and teams of auctions you organise."}
           </p>
         </div>
         <Link

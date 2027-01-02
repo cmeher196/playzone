@@ -19,15 +19,15 @@ export async function unsyncAuctionTeam(auctionId: string, teamId: string): Prom
   await removeAuctionTeam({ auctionId, teamId });
 }
 
-/** Adds the app team for auction teams made before this existed. Safe to run any number of times. */
-export async function backfillAuctionTeams(createdBy: { id: string; name: string }): Promise<void> {
+/** Adds the app team for auction teams made before this existed, owned by the auction's organiser until a team owner is set. Safe to run any number of times. */
+export async function backfillAuctionTeams(): Promise<void> {
   const [auctions, teams] = await Promise.all([listAuctions(), listTeams()]);
   const known = new Set(teams.filter((team) => team.auctionRef).map((team) => `${team.auctionRef!.auctionId}/${team.auctionRef!.teamId}`));
   for (const auction of auctions) {
     for (const team of auction.teams) {
       // Teams picked from the app's own list already exist there under the same id.
       if (teams.some((item) => item.id === team.id) || known.has(`${auction.id}/${team.id}`)) continue;
-      await syncAuctionTeam(auction, team.id, createdBy);
+      await syncAuctionTeam(auction, team.id, { id: auction.ownerId, name: auction.ownerName });
     }
   }
 }
