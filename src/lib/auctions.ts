@@ -97,6 +97,8 @@ export interface TeamRetention {
 export interface AuctionTeam {
   id: string;
   name: string;
+  /** The team's logo (a small picture served from /api/avatar). */
+  logoUrl?: string;
   initialPurse: number;
   purse: number;
   players: AuctionSquadPlayer[];
@@ -701,7 +703,7 @@ export async function registerTeamForAuction(
 /** Adds a team that only exists in this auction (for example a brand-new extra team). */
 export async function addAuctionTeam(
   auctionId: string,
-  input: { name: string; ownerMobile?: string },
+  input: { name: string; ownerMobile?: string; logoUrl?: string },
 ): Promise<AuctionMutationResult> {
   const owner = input.ownerMobile ? await resolveOwner(input.ownerMobile) : undefined;
   return updateAuction<"not-setup" | "already-registered" | "retained" | "owner" | "in-use">(auctionId, (auction) => {
@@ -716,6 +718,7 @@ export async function addAuctionTeam(
     }
     const team = newTeam(auction, { id: nextTeamId(auction), name: input.name });
     if (owner) Object.assign(team, owner);
+    if (input.logoUrl) team.logoUrl = input.logoUrl;
     auction.teams.push(team);
     // A registered player who becomes an owner is that team's owner, not also a player in the pool.
     dropMembersFromPool(auction);
@@ -762,7 +765,7 @@ export function isTeamOwner(team: Pick<AuctionTeam, "ownerId" | "ownerMobile">, 
 export async function updateAuctionTeam(
   auctionId: string,
   teamId: string,
-  patch: { name?: string; ownerMobile?: string | null; ownerPlays?: boolean },
+  patch: { name?: string; ownerMobile?: string | null; ownerPlays?: boolean; logoUrl?: string | null },
 ): Promise<AuctionMutationResult> {
   const owner = patch.ownerMobile ? await resolveOwner(patch.ownerMobile) : undefined;
   return updateAuction<"not-setup" | "invalid" | "already-registered" | "retained" | "owner" | "in-use">(auctionId, (auction) => {
@@ -792,6 +795,7 @@ export async function updateAuctionTeam(
       dropMembersFromPool(auction);
     }
     if (patch.ownerPlays !== undefined) team.ownerPlays = patch.ownerPlays;
+    if (patch.logoUrl !== undefined) team.logoUrl = patch.logoUrl ?? undefined;
   });
 }
 

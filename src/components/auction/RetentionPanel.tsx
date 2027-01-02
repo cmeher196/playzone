@@ -4,6 +4,7 @@ import { useState } from "react";
 import { maxRetentionPrice } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import { OwnerPicker } from "./OwnerPicker";
+import { TeamLogo } from "../TeamLogo";
 import { danger, field, ghost, isOwnerOf, money, primary, type CallFn, type Viewer } from "./shared";
 
 /**
@@ -80,7 +81,7 @@ export function RetentionPanel({
             <div key={team.id} className={`rounded-2xl border p-4 ${mine ? "border-emerald-400/40 bg-emerald-400/[0.05]" : "border-white/10 bg-white/[0.03]"}`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold">{team.name}{mine && <span className="ml-2 text-xs text-emerald-300">your team</span>}</h3>
+                  <h3 className="flex items-center gap-2 font-semibold"><TeamLogo url={team.logoUrl} name={team.name} className="h-7 w-7 text-[10px]" />{team.name}{mine && <span className="ml-2 text-xs text-emerald-300">your team</span>}</h3>
                   <p className="text-xs text-white/40">{team.ownerName || team.ownerMobile ? `Owner ${team.ownerName ?? team.ownerMobile}` : "No owner assigned"}</p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${locked ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-300"}`}>

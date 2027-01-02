@@ -3,6 +3,7 @@
 import { maxAffordableBid, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
 import { PlayerPhoto } from "../PlayerPhoto";
+import { TeamLogo } from "../TeamLogo";
 import { money } from "./shared";
 
 /** Players released by their teams: how many, and what they were bought for. */
@@ -146,7 +147,10 @@ export function TeamCards({
           return (
             <div key={team.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">{team.name}</h3>
+                <h3 className="flex min-w-0 items-center gap-2.5 font-semibold">
+                  <TeamLogo url={team.logoUrl} name={team.name} className="h-10 w-10" />
+                  <span className="truncate">{team.name}</span>
+                </h3>
                 <span className="text-emerald-300">{money(team.purse)}</span>
               </div>
               {team.ownerName || team.ownerMobile || team.ownerPlays ? (

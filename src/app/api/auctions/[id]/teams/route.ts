@@ -7,6 +7,7 @@ import {
   updateAuctionTeam,
   withdrawTeamFromAuction,
 } from "@/lib/auctions";
+import { saveAvatar } from "@/lib/avatars";
 import { getTeam } from "@/lib/teams";
 import { PLAYER_TYPES } from "@/lib/validation";
 import { badRequest, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auction-api";
@@ -14,13 +15,23 @@ import { badRequest, loadAuctionAsOrganiser, readJson, respond } from "@/lib/auc
 export const runtime = "nodejs";
 
 const MOBILE = /^[6-9]\d{9}$/;
+const LOGO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+
+/** Stores a team logo (a small JPEG the browser made) and returns the URL the app shows it from. */
+async function storeLogo(auctionId: string, teamId: string, data: string): Promise<string> {
+  await saveAvatar(`team-${auctionId}-${teamId}`, data);
+  return `/api/avatar/team-${auctionId}-${teamId}?v=${Date.now()}`;
+}
+
+const logoProblem = (value: unknown): string | null =>
+  typeof value === "string" && LOGO.test(value) && value.length <= 300_000 ? null : "Use a JPG or PNG logo (it is shrunk automatically).";
 
 // Teams are managed by the organiser (or an admin) only; owners just handle their own retention.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
   const ctx = await loadAuctionAsOrganiser(id, "add teams");
   if (ctx instanceof NextResponse) return ctx;
-  const body = await readJson<{ teamId?: unknown; name?: unknown; ownerMobile?: unknown }>(request);
+  const body = await readJson<{ teamId?: unknown; name?: unknown; ownerMobile?: unknown; logo?: unknown }>(request);
   if (!body) return badRequest();
 
   if (typeof body.teamId === "string" && body.teamId) {
@@ -33,7 +44,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const ownerMobile = typeof body.ownerMobile === "string" && body.ownerMobile.trim() ? body.ownerMobile.trim() : undefined;
   if (ownerMobile && !MOBILE.test(ownerMobile)) return NextResponse.json({ error: "Enter a valid 10-digit owner mobile number." }, { status: 422 });
-  return respond(await addAuctionTeam(id, { name: body.name.trim().slice(0, 60), ownerMobile }), ctx);
+  const name = body.name.trim().slice(0, 60);
+  if (body.logo !== undefined && body.logo !== null && logoProblem(body.logo)) return NextResponse.json({ error: logoProblem(body.logo) }, { status: 422 });
+  const added = await addAuctionTeam(id, { name, ownerMobile });
+  if (typeof added !== "string" && typeof body.logo === "string") {
+    const team = added.teams.find((item) => item.name === name);
+    if (team) return respond(await updateAuctionTeam(id, team.id, { logoUrl: await storeLogo(id, team.id, body.logo) }), ctx);
+  }
+  return respond(added, ctx);
 }
 
 /** Rename a team, assign or clear its owner, set whether the owner plays, or replace its previous squad. */
@@ -41,7 +59,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const id = (await params).id;
   const ctx = await loadAuctionAsOrganiser(id, "edit teams");
   if (ctx instanceof NextResponse) return ctx;
-  const body = await readJson<{ teamId?: unknown; name?: unknown; ownerMobile?: unknown; ownerPlays?: unknown; squad?: unknown }>(request);
+  const body = await readJson<{ teamId?: unknown; name?: unknown; ownerMobile?: unknown; ownerPlays?: unknown; squad?: unknown; logo?: unknown }>(request);
   if (!body || typeof body.teamId !== "string") return badRequest();
 
   if (Array.isArray(body.squad)) {
@@ -62,7 +80,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return respond(await setPreviousSquad(id, body.teamId, squad), ctx);
   }
 
-  const patch: { name?: string; ownerMobile?: string | null; ownerPlays?: boolean } = {};
+  const patch: { name?: string; ownerMobile?: string | null; ownerPlays?: boolean; logoUrl?: string | null } = {};
+  if (body.logo === null) patch.logoUrl = null;
+  else if (body.logo !== undefined) {
+    const problem = logoProblem(body.logo);
+    if (problem) return NextResponse.json({ error: problem }, { status: 422 });
+    if (!ctx.auction.teams.some((team) => team.id === body.teamId)) return NextResponse.json({ error: "Team not found." }, { status: 404 });
+    patch.logoUrl = await storeLogo(id, body.teamId, body.logo as string);
+  }
   if (body.name !== undefined) {
     if (typeof body.name !== "string" || body.name.trim().length < 2) return NextResponse.json({ error: "Enter a team name (at least 2 characters)." }, { status: 422 });
     patch.name = body.name.trim().slice(0, 60);
