@@ -628,3 +628,8 @@ The current build is considered functionally aligned when:
 - In the Retention panel the organiser can search a registered player (name or mobile), enter the retained price (up to the max retention price) and click Retain. No previous squad is needed. `POST .../retention {action:"retain", teamId, mobile|registrationId, price}`.
 - It is a draft pick like the previous-squad choice: Lock moves him onto the team at that price (purse reduced, RTM per rules) and out of the pool; Unlock puts him back. Not allowed for owners, players retained elsewhere, or sold players.
 - Team squad rows (retained and bought players) show the player's photo like the owner row. Photos are carried onto the squad entry when a player is bought or retained, and older entries pick it up from the pool entry or the player's account.
+
+### Team logos
+- Organisers can add a logo when creating a team (Setup), and add, change or remove it on any existing team (setup row and the Teams view, in every auction state). The browser shrinks it to 256px JPEG; it is stored in the `avatars` collection (id `team-<auction>-<team>`) and shown from `/api/avatar/...?v=<timestamp>`. Teams without a logo show their initials.
+- Shown on team cards, the live team list, the Retention panel and the setup rows. API: `POST/PATCH .../teams` accept `logo` (JPEG data URL; `null` removes it on PATCH).
+- Team cards show the owner with a photo (placeholder when none) and the name in large type. Clicking a player's photo in the Players section opens it enlarged (`ZoomablePhoto`); the name still opens the profile. The paste-a-sheet "Load previous squads" button is hidden (`SHOW_SQUAD_SHEET` in `SetupPanel`); retention is set in the Retention panel.

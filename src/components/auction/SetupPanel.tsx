@@ -6,6 +6,8 @@ import { PLAYER_TYPES } from "@/lib/validation";
 import type { AuctionView } from "@/lib/auctions";
 import { ImportPlayers } from "./ImportPlayers";
 import { OwnerPicker } from "./OwnerPicker";
+import { TeamLogoField } from "./TeamLogoField";
+import { TeamLogo } from "../TeamLogo";
 import { danger, field, ghost, isOwnerOf, money, primary, type AuctionTeamView, type CallFn, type Viewer } from "./shared";
 
 const SHEET_EXAMPLE = `Team\tPlayer\tMobile\tRole\tPrice
@@ -13,6 +15,9 @@ Red Hawks\tAmit Sharma\t9876543210\tBatsman\t30000
 Red Hawks\tRavi Kumar\t9876543211\tBowler\t20000`;
 
 /** Player registration for everyone, plus (for the organiser) teams, owners and the previous squads. */
+/** The paste-a-sheet way to load previous squads is hidden: retention is set in the Retention panel. Flip to bring it back. */
+const SHOW_SQUAD_SHEET = false;
+
 export function SetupPanel({
   auction,
   canControl,
@@ -31,6 +36,7 @@ export function SetupPanel({
   const [teamName, setTeamName] = useState("");
   const [ownerMobile, setOwnerMobile] = useState("");
   const [ownerName, setOwnerName] = useState<string | undefined>();
+  const [logo, setLogo] = useState<string | undefined>();
   const [existingTeam, setExistingTeam] = useState("");
   const [showImport, setShowImport] = useState(false);
   const [sheet, setSheet] = useState("");
@@ -51,11 +57,12 @@ export function SetupPanel({
   }
 
   async function addTeam() {
-    const result = await call("teams", { name: teamName, ownerMobile: ownerMobile || undefined });
+    const result = await call("teams", { name: teamName, ownerMobile: ownerMobile || undefined, logo });
     if (result.ok) {
       setTeamName("");
       setOwnerMobile("");
       setOwnerName(undefined);
+      setLogo(undefined);
     }
   }
 
@@ -79,12 +86,14 @@ export function SetupPanel({
       {canControl && (
         <div className="space-y-4 border-t border-white/10 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setShowImport(!showImport)} className={primary}>
-              {showImport ? "Close" : "⬆ Load previous squads (paste sheet)"}
-            </button>
+            {SHOW_SQUAD_SHEET && (
+              <button onClick={() => setShowImport(!showImport)} className={primary}>
+                {showImport ? "Close" : "⬆ Load previous squads (paste sheet)"}
+              </button>
+            )}
             {importNote && <span className="text-sm text-emerald-300">{importNote}</span>}
           </div>
-          {showImport && (
+          {SHOW_SQUAD_SHEET && showImport && (
             <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
               <p className="text-xs text-white/50">
                 One player per line: <b>Team, Player, Mobile, Role, Price</b>. Paste straight from Excel or Google Sheets (tab-separated), or use commas. A header row is optional. A team named here gets its squad replaced; new team names create new teams.
@@ -109,6 +118,10 @@ export function SetupPanel({
               Add a team
               <input value={teamName} onChange={(event) => setTeamName(event.target.value)} placeholder="Team name" className={`${field} mt-1 block`} />
             </label>
+            <div className="text-xs text-white/50">
+              Logo (optional)
+              <div className="mt-1"><TeamLogoField teamName={teamName} value={logo} onChange={setLogo} busy={busy} /></div>
+            </div>
             <label className="text-xs text-white/50">
               Owner (optional)
               <OwnerPicker auctionId={auction.id} mobile={ownerMobile} name={ownerName} label="Owner" disabled={busy} className="mt-1 w-56" onChange={(next, nextName) => { setOwnerMobile(next); setOwnerName(nextName); }} />
@@ -181,10 +194,12 @@ function TeamRow({
   return (
     <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium">
-          {team.name} <span className="text-xs text-white/40">· {team.previousSquad?.length ?? 0} previous players{locked ? " · locked" : ""}</span>
+        <span className="flex items-center gap-2 font-medium">
+          <TeamLogo url={team.logoUrl} name={team.name} className="h-8 w-8" />
+          <span>{team.name} <span className="text-xs text-white/40">· {team.previousSquad?.length ?? 0} previous players{locked ? " · locked" : ""}</span></span>
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          <TeamLogoField teamName={team.name} current={team.logoUrl} busy={busy} onSave={(logo) => call("teams", { teamId: team.id, logo }, "PATCH")} onRemove={() => call("teams", { teamId: team.id, logo: null }, "PATCH")} />
           <OwnerPicker auctionId={auction.id} mobile={owner} name={ownerName} label={`${team.name} owner`} disabled={busy} className="w-48" onChange={(next, nextName) => { setOwner(next); setOwnerName(nextName); }} />
           <button disabled={busy || owner === (team.ownerMobile ?? "")} onClick={() => call("teams", { teamId: team.id, ownerMobile: owner || null }, "PATCH")} className={ghost}>Save owner</button>
           <label className="flex items-center gap-1.5 text-xs text-white/60" title={`The owner plays on top of the ${auction.rules.maxSquad} auction players, making a team of ${auction.rules.maxSquad + 1}. Optional.`}>

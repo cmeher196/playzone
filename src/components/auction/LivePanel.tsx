@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo } from "../TeamLogo";
 import { useState } from "react";
 import { bidBlocker, maxAffordableBid, roundSummary, squadProgress } from "@/lib/auction-rules";
 import type { AuctionView } from "@/lib/auctions";
@@ -293,7 +294,7 @@ export function LivePanel({
             const body = (
               <>
                 <span className="flex items-center justify-between gap-2 text-sm font-semibold">
-                  <span className="truncate">{team.name}{isLeading ? " 🏆" : ""}</span>
+                  <span className="flex min-w-0 items-center gap-2"><TeamLogo url={team.logoUrl} name={team.name} className="h-6 w-6 text-[9px]" /><span className="truncate">{team.name}{isLeading ? " 🏆" : ""}</span></span>
                   <span className="font-mono font-bold text-emerald-300">{money(team.purse)}</span>
                 </span>
                 <span className="my-1.5 block h-1.5 rounded-full bg-white/10"><span className="block h-1.5 rounded-full bg-emerald-400" style={{ width: `${share}%` }} /></span>

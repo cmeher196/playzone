@@ -1,6 +1,6 @@
 "use client";
 
-import { PlayerPhoto } from "../PlayerPhoto";
+import { ZoomablePhoto } from "../ZoomablePhoto";
 import { useState } from "react";
 import Link from "next/link";
 import type { AuctionView } from "@/lib/auctions";
@@ -91,10 +91,10 @@ export function PlayersView({
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="member-cards">
           {shownMembers.map((member) => {
             const href = member.registrationId ? `/players/${member.registrationId}` : undefined;
-            const photo = <PlayerPhoto url={member.photoUrl} name={member.name} className="h-24 w-24 rounded-xl" />;
+            const photo = <ZoomablePhoto url={member.photoUrl} name={member.name} className="h-24 w-24 rounded-xl" profileHref={href} />;
             return (
               <article key={member.key} className="flex gap-3 rounded-2xl border border-sky-300/25 bg-sky-400/[0.05] p-3" data-testid="member-card">
-                <div className="shrink-0">{href ? <Link href={href} aria-label={`Open ${member.name}`}>{photo}</Link> : photo}</div>
+                <div className="shrink-0">{photo}</div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <span title={member.name} className="truncate font-semibold">{member.name}</span>
@@ -130,9 +130,9 @@ export function PlayersView({
             return (
               <article key={player.id} className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3" data-testid="player-card">
                 <div className="flex gap-3">
-                  <Link href={href} className="shrink-0" aria-label={`Open ${player.name}`}>
-                    <PlayerPhoto url={player.photoUrl} name={player.name} className="h-24 w-24 rounded-xl" />
-                  </Link>
+                  <div className="shrink-0">
+                    <ZoomablePhoto url={player.photoUrl} name={player.name} className="h-24 w-24 rounded-xl" profileHref={href} />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <Link href={href} title={player.name} className="truncate font-semibold hover:text-emerald-200">{player.name}</Link>

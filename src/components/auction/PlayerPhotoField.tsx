@@ -1,23 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { shrinkImage } from "@/lib/shrink-image";
 
 const MAX_SIDE = 480;
-
-/** Reads a JPG/PNG, shrinks it in the browser and returns a small JPEG data URL (about 30 KB). */
-async function shrink(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("no canvas");
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.82);
-}
 
 export function PlayerPhotoField({
   value,
@@ -42,7 +28,7 @@ export function PlayerPhotoField({
     if (!["image/jpeg", "image/png"].includes(file.type)) return setProblem("Use a JPG, JPEG or PNG photo.");
     if (file.size > 10 * 1024 * 1024) return setProblem("Photo must be 10 MB or smaller.");
     try {
-      onChange(await shrink(file));
+      onChange(await shrinkImage(file, MAX_SIDE));
     } catch {
       setProblem("Couldn't read that photo. Try another one.");
     }

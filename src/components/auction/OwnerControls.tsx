@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { AuctionView } from "@/lib/auctions";
 import { ghost } from "./shared";
 import { OwnerPicker } from "./OwnerPicker";
+import { TeamLogoField } from "./TeamLogoField";
 
 /** Organiser/admin: assign or change a team's owner and whether the owner plays. Works in every auction state. */
 export function OwnerControls({
@@ -15,7 +16,7 @@ export function OwnerControls({
   auctionId: string;
   team: AuctionView["teams"][number];
   busy: boolean;
-  onPatch: (body: { teamId: string; ownerMobile?: string | null; ownerPlays?: boolean }) => void | Promise<unknown>;
+  onPatch: (body: { teamId: string; ownerMobile?: string | null; ownerPlays?: boolean; logo?: string | null }) => void | Promise<unknown>;
 }) {
   const [mobile, setMobile] = useState(team.ownerMobile ?? "");
   const [name, setName] = useState(team.ownerName);
@@ -31,6 +32,7 @@ export function OwnerControls({
           Owner plays
         </label>
       </div>
+      <TeamLogoField teamName={team.name} current={team.logoUrl} busy={busy} onSave={(logo) => onPatch({ teamId: team.id, logo })} onRemove={() => onPatch({ teamId: team.id, logo: null })} />
       {team.ownerMobile && !team.ownerName && <p className="text-xs text-white/40">This owner hasn&apos;t registered yet; they get access as soon as they do.</p>}
     </div>
   );
