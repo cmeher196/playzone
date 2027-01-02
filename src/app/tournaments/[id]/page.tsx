@@ -214,7 +214,7 @@ export default async function TournamentDetailPage({
                   className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:border-emerald-400/40"
                 >
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/5 text-xl">
-                    {t.logo?.startsWith("/uploads/") ? (
+                    {(t.logo?.startsWith("/uploads/") || t.logo?.startsWith("/api/avatar/")) ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={t.logo}

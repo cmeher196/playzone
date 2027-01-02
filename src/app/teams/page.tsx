@@ -2,14 +2,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/admin";
-import { listTeamsForUser, isTeamCoOwner } from "@/lib/teams";
+import { listTeams, listTeamsForUser, isTeamCoOwner } from "@/lib/teams";
+import { backfillAuctionTeams } from "@/lib/auction-team-sync";
 import { DashboardShell } from "@/components/DashboardShell";
 
 export default async function TeamsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  const teams = await listTeamsForUser(user.id);
+  const admin = isAdmin(user);
+  // Teams made inside auctions before they were mirrored here are added the first time an admin looks.
+  if (admin) await backfillAuctionTeams({ id: user.id, name: user.name }).catch(() => undefined);
+  const teams = admin ? await listTeams() : await listTeamsForUser(user.id);
 
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)}>
@@ -17,7 +21,7 @@ export default async function TeamsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Teams</h1>
           <p className="mt-1 text-sm text-white/50">
-            Teams you own or play in.
+            {admin ? "Every team in the app, including teams made in auctions." : "Teams you own or play in."}
           </p>
         </div>
         <Link
@@ -49,7 +53,7 @@ export default async function TeamsPage() {
                   className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:border-emerald-400/40 hover:bg-white/[0.05]"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 text-xl">
-                    {team.logo?.startsWith("/uploads/") ? (
+                    {(team.logo?.startsWith("/uploads/") || team.logo?.startsWith("/api/avatar/")) ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={team.logo}
