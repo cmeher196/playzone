@@ -7,16 +7,30 @@ import { removeDemoData } from "@/lib/demo-data";
 import { PlayerPhoto } from "@/components/PlayerPhoto";
 import { DashboardShell } from "@/components/DashboardShell";
 import { isAdmin } from "@/lib/admin";
+import { listPlayers } from "@/lib/registrations";
+import { normalizeMobile } from "@/lib/smpl1-stats";
+import { ListSearch } from "@/components/ListSearch";
 
-export default async function PlayersPage() {
+export default async function PlayersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
   await removeDemoData();
 
-  const players = (await getCareerLeaderboard())
+  const all = (await getCareerLeaderboard())
     .filter((p) => p.role !== "admin")
     .sort((a, b) => b.points - a.points);
+
+  // Search by name or player number (PlaySome-A010). Mobile numbers are searchable by admins only,
+  // so nobody can use the box to find out whether a number is registered.
+  const raw = (await searchParams).q;
+  const q = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, 60) ?? "";
+  const needle = q.toLowerCase();
+  const digits = normalizeMobile(q);
+  const mobiles = isAdmin(user) && digits.length >= 3 ? new Map((await listPlayers()).map((person) => [person.id, normalizeMobile(person.mobile)])) : undefined;
+  const players = q
+    ? all.filter((p) => p.name.toLowerCase().includes(needle) || p.id.toLowerCase().includes(needle) || (!!mobiles && (mobiles.get(p.id) ?? "").includes(digits)))
+    : all;
 
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)}>
@@ -27,7 +41,7 @@ export default async function PlayersPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Players</h1>
           <p className="mt-1 text-sm text-white/50">
-            {players.length} registered players · tap anyone to view their profile
+            {all.length} registered players · tap anyone to view their profile
             &amp; stats
           </p>
         </div>
@@ -43,9 +57,11 @@ export default async function PlayersPage() {
         )}
       </div>
 
+      <ListSearch action="/players" q={q} placeholder={isAdmin(user) ? "Search by name or number" : "Search by name or player number"} count={{ shown: players.length, total: all.length }} />
+
       {players.length === 0 ? (
         <p className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-center text-sm text-white/50">
-          No players yet.
+          {q ? `No players match "${q}".` : "No players yet."}
         </p>
       ) : (
         <ul className="space-y-2">

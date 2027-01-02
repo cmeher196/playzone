@@ -6,24 +6,29 @@ import { listTeams, listTeamsForUser, isTeamCoOwner } from "@/lib/teams";
 import { isAuctionOwner, listAuctions } from "@/lib/auctions";
 import { backfillAuctionTeams } from "@/lib/auction-team-sync";
 import { DashboardShell } from "@/components/DashboardShell";
+import { ListSearch } from "@/components/ListSearch";
 
-export default async function TeamsPage() {
+export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
   const admin = isAdmin(user);
   // Teams made inside auctions before they were mirrored here are added the first time anyone opens Teams.
   await backfillAuctionTeams().catch(() => undefined);
-  let teams;
-  if (admin) teams = await listTeams();
+  let allTeams;
+  if (admin) allTeams = await listTeams();
   else {
     // Your teams, plus every team of an auction you organise.
     const organised = new Set((await listAuctions()).filter((auction) => isAuctionOwner(auction, { id: user.id, isAdmin: false })).map((auction) => auction.id));
     const own = await listTeamsForUser(user.id);
     const seen = new Set(own.map((team) => team.id));
     const auctionTeams = (await listTeams()).filter((team) => team.auctionRef && organised.has(team.auctionRef.auctionId) && !seen.has(team.id));
-    teams = [...own, ...auctionTeams].sort((a, b) => a.name.localeCompare(b.name));
+    allTeams = [...own, ...auctionTeams].sort((a, b) => a.name.localeCompare(b.name));
   }
+
+  const raw = (await searchParams).q;
+  const q = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, 60) ?? "";
+  const teams = q ? allTeams.filter((team) => team.name.toLowerCase().includes(q.toLowerCase())) : allTeams;
 
   return (
     <DashboardShell userName={user.name} isAdmin={isAdmin(user)}>
@@ -42,7 +47,11 @@ export default async function TeamsPage() {
         </Link>
       </div>
 
-      {teams.length === 0 ? (
+      <ListSearch action="/teams" q={q} placeholder="Search teams by name" count={{ shown: teams.length, total: allTeams.length }} />
+
+      {teams.length === 0 && q ? (
+        <p className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-center text-sm text-white/50">No teams match &quot;{q}&quot;.</p>
+      ) : teams.length === 0 ? (
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8 text-center">
           <div className="mb-3 text-4xl">🛡️</div>
           <p className="text-white/70">You&apos;re not part of any team yet.</p>

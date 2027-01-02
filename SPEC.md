@@ -637,3 +637,6 @@ The current build is considered functionally aligned when:
 ### Auction teams in the main Teams list
 - A team made in an auction (Add team) is mirrored as an app team (`Team.auctionRef`), kept in step when it is renamed, gets a logo or a new owner, and removed if it is withdrawn in setup (unless it has since joined a tournament). Its owner sees it under Teams; admins see every team. Teams from before this are added the first time an admin opens Teams (`backfillAuctionTeams`). Squads are copied live: retained players, players bought (sold, RTM, live edits, undo) and an owner who plays appear on the app team as soon as they change (`syncAuctionSquads`, only when the squads actually change), and Teams refreshes any stale squad when opened.
 - The player profile photo (main Players section) opens enlarged when clicked.
+
+### Search in Players and Teams (main app)
+- `/players?q=` searches by name or player number (e.g. PlaySome-A010); admins can also search by mobile number (so the box can't be used to check whether a number is registered). `/teams?q=` searches team names. Plain GET forms (`ListSearch`), so they work without JavaScript.
